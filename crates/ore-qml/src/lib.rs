@@ -17,7 +17,7 @@ impl QmlRenderer {
     pub fn render_component(application: &Application) -> String {
         let padding = application.root().padding.unwrap_or(0.0);
         let mut output = String::new();
-        output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
+        output.push_str("import QtQuick\nimport QtQuick.Controls\nimport \".\"\n\n");
         output.push_str("Item {\n");
         output.push_str("    id: oreView\n");
         let _ = writeln!(output, "    objectName: {}", qml_string(application.id()));
@@ -69,7 +69,7 @@ impl QmlRenderer {
     /// Render a generic embeddable component host.
     pub fn render_item(_application: &Application) -> String {
         // The reusable component is already an Item and can be embedded as-is.
-        "import QtQuick\nimport QtQuick.Controls\n\nOreView { }\n".to_owned()
+        "import QtQuick\nimport QtQuick.Controls\nimport \".\"\n\nOreView { }\n".to_owned()
     }
 
     /// Render an Omarchy bar-widget host that embeds the same OreView.
@@ -78,7 +78,7 @@ impl QmlRenderer {
         plugin_id: &str,
     ) -> String {
         let mut output = String::new();
-        output.push_str("import QtQuick\nimport qs.Ui\n\n");
+        output.push_str("import QtQuick\nimport qs.Ui\nimport \".\"\n\n");
         output.push_str("BarWidget {\n");
         output.push_str("    id: oreRoot\n");
         let _ = writeln!(output, "    moduleName: {}", qml_string(plugin_id));
