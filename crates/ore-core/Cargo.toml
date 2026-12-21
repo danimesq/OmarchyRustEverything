@@ -1,0 +1,11 @@
+[package]
+name = "ore-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core Rust GUI model and declarative widget tree for ORE"
+
+[dependencies]
+chromista.workspace = true

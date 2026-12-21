@@ -1,0 +1,12 @@
+[package]
+name = "ore-omarchy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Omarchy plugin packaging for ORE applications"
+
+[dependencies]
+ore-core.workspace = true
+ore-qml.workspace = true
