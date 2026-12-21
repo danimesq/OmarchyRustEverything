@@ -94,11 +94,13 @@ impl QmlRenderer {
         output.push_str("        id: oreView\n");
         output.push_str("        width: implicitWidth\n");
         output.push_str("        height: implicitHeight\n");
-        output.push_str("        themeForeground: Commons.Color.foreground\n");
-        output.push_str("        themeBackground: Commons.Color.background\n");
+        output.push_str("        themeForeground: oreRoot.bar ? oreRoot.bar.barForeground : Commons.Color.foreground\n");
+        output.push_str("        themeBackground: Commons.Color.bar.background\n");
         output.push_str("        themeAccent: Commons.Color.accent\n");
         output.push_str("        themeUrgent: Commons.Color.urgent\n");
         output.push_str("        themeMuted: Commons.Color.muted\n");
+        output.push_str("        themeFontFamily: Commons.Style.font.family\n");
+        output.push_str("        themeFontSize: Commons.Style.font.body\n");
         output.push_str("        onActionTriggered: oreRoot.actionTriggered(actionId)\n");
         output.push_str("    }\n");
         output.push_str("}\n");
