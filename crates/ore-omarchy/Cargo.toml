@@ -10,3 +10,4 @@ description = "Omarchy plugin packaging for ORE applications"
 [dependencies]
 ore-core.workspace = true
 ore-qml.workspace = true
+serde_json = "1.0"

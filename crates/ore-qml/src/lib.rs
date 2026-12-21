@@ -16,6 +16,9 @@ impl QmlRenderer {
         output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
         output.push_str("ApplicationWindow {\n");
         output.push_str("    id: oreRoot\n");
+        output.push_str("    objectName: ");
+        output.push_str(&qml_string(application.id()));
+        output.push('\n');
         output.push_str("    visible: true\n");
         let _ = writeln!(output, "    width: {}", application.width());
         let _ = writeln!(output, "    height: {}", application.height());
@@ -31,15 +34,15 @@ impl QmlRenderer {
         output
     }
 
-    /// Render an embeddable QML Item for an Omarchy plugin or another host.
-    ///
-    /// Omarchy third-party plugin entry points are QML Items rather than
-    /// standalone ShellRoot instances. This output is suitable for that role.
+    /// Render an embeddable QML Item for a non-Omarchy host.
     pub fn render_item(application: &Application) -> String {
         let mut output = String::new();
         output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
         output.push_str("Item {\n");
         output.push_str("    id: oreRoot\n");
+        output.push_str("    objectName: ");
+        output.push_str(&qml_string(application.id()));
+        output.push('\n');
         let _ = writeln!(output, "    width: {}", application.width());
         let _ = writeln!(output, "    height: {}", application.height());
         let _ = writeln!(output, "    implicitWidth: {}", application.width());
@@ -52,6 +55,52 @@ impl QmlRenderer {
         output
     }
 
+    /// Render a valid Omarchy bar-widget entry point using the shell's BarWidget type.
+    ///
+    /// This is intentionally separate from render_item: Omarchy plugins need
+    /// the host component and moduleName contract, not merely a Qt Quick Item.
+    pub fn render_omarchy_bar_widget(
+        application: &Application,
+        plugin_id: &str,
+    ) -> String {
+        let mut output = String::new();
+        output.push_str("import QtQuick\nimport QtQuick.Controls\nimport qs.Ui\n\n");
+        output.push_str("BarWidget {\n");
+        output.push_str("    id: oreRoot\n");
+        output.push_str("    moduleName: ");
+        output.push_str(&qml_string(plugin_id));
+        output.push('\n');
+        output.push_str("    signal actionTriggered(string actionId)\n");
+        output.push_str("    implicitWidth: oreContent.implicitWidth\n");
+        output.push_str("    implicitHeight: oreContent.implicitHeight\n");
+        write_theme_properties(&mut output, application, 1);
+        output.push('\n');
+
+        let padding = application.root().padding.unwrap_or(0.0);
+        let padded_size = number(padding * 2.0);
+        output.push_str("    Item {\n");
+        output.push_str("        id: oreContent\n");
+        let _ = writeln!(
+            output,
+            "        implicitWidth: oreLayout.implicitWidth + {padded_size}"
+        );
+        let _ = writeln!(
+            output,
+            "        implicitHeight: oreLayout.implicitHeight + {padded_size}"
+        );
+        output.push_str("        Column {\n");
+        output.push_str("            id: oreLayout\n");
+        let _ = writeln!(output, "            x: {}", number(padding));
+        let _ = writeln!(output, "            y: {}", number(padding));
+        output.push_str("            implicitWidth: childrenRect.width\n");
+        output.push_str("            implicitHeight: childrenRect.height\n");
+        output.push_str(&render_node(application.root(), 3, false, application));
+        output.push_str("        }\n");
+        output.push_str("    }\n");
+        output.push_str("}\n");
+        output
+    }
+
     /// Write a standalone QML window to disk.
     pub fn write_window(application: &Application, path: impl AsRef<Path>) -> io::Result<()> {
         std::fs::write(path, Self::render_window(application))
@@ -60,6 +109,18 @@ impl QmlRenderer {
     /// Write an embeddable QML Item to disk.
     pub fn write_item(application: &Application, path: impl AsRef<Path>) -> io::Result<()> {
         std::fs::write(path, Self::render_item(application))
+    }
+
+    /// Write an Omarchy bar-widget QML entry point to disk.
+    pub fn write_omarchy_bar_widget(
+        application: &Application,
+        plugin_id: &str,
+        path: impl AsRef<Path>,
+    ) -> io::Result<()> {
+        std::fs::write(
+            path,
+            Self::render_omarchy_bar_widget(application, plugin_id),
+        )
     }
 }
 
@@ -139,7 +200,11 @@ fn render_node(
             if is_root {
                 let _ = writeln!(output, "{child_indent}anchors.fill: parent");
                 let padding = node.padding.unwrap_or(24.0);
-                let _ = writeln!(output, "{child_indent}anchors.margins: {}", number(padding));
+                let _ = writeln!(
+                    output,
+                    "{child_indent}anchors.margins: {}",
+                    number(padding)
+                );
             }
             if let Some(spacing) = node.spacing {
                 let _ = writeln!(output, "{child_indent}spacing: {}", number(spacing));
@@ -149,6 +214,13 @@ fn render_node(
             }
             if let Some(height) = node.height {
                 let _ = writeln!(output, "{child_indent}height: {}", number(height));
+            }
+            if let Some(background) = node.background.as_ref() {
+                let _ = writeln!(
+                    output,
+                    "{child_indent}Rectangle {{ anchors.fill: parent; z: -1; color: {} }}",
+                    qml_string(background.as_css())
+                );
             }
             for child in &node.children {
                 output.push_str(&render_node(child, depth + 1, false, application));
@@ -177,24 +249,10 @@ fn render_node(
                 let _ = writeln!(output, "{child_indent}wrapMode: Text.WordWrap");
             }
         }
-        Widget::Button => {
-            let _ = writeln!(
-                output,
-                "{child_indent}text: {}",
-                qml_string(node.text.as_deref().unwrap_or_default())
-            );
-            if let Some(enabled) = node.enabled {
-                let _ = writeln!(output, "{child_indent}enabled: {enabled}");
+        Widget::Button | Widget::TextField => {
+            if let Some(text) = node.text.as_deref() {
+                let _ = writeln!(output, "{child_indent}text: {}", qml_string(text));
             }
-            if let Some(action) = node.action.as_deref() {
-                let _ = writeln!(
-                    output,
-                    "{child_indent}onClicked: oreRoot.actionTriggered({})",
-                    qml_string(action)
-                );
-            }
-        }
-        Widget::TextField => {
             if let Some(placeholder) = node.placeholder.as_deref() {
                 let _ = writeln!(
                     output,
@@ -205,10 +263,22 @@ fn render_node(
             if let Some(enabled) = node.enabled {
                 let _ = writeln!(output, "{child_indent}enabled: {enabled}");
             }
-            if let Some(action) = node.action.as_deref() {
+            if let Some(background) = node.background.as_ref() {
                 let _ = writeln!(
                     output,
-                    "{child_indent}onAccepted: oreRoot.actionTriggered({})",
+                    "{child_indent}background: Rectangle {{ color: {} }}",
+                    qml_string(background.as_css())
+                );
+            }
+            if let Some(action) = node.action.as_deref() {
+                let handler = if node.widget == Widget::Button {
+                    "onClicked"
+                } else {
+                    "onAccepted"
+                };
+                let _ = writeln!(
+                    output,
+                    "{child_indent}{handler}: oreRoot.actionTriggered({})",
                     qml_string(action)
                 );
             }
@@ -288,6 +358,7 @@ mod tests {
 
         let qml = QmlRenderer::render_window(&app);
         assert!(qml.contains("ApplicationWindow"));
+        assert!(qml.contains("objectName: \"dev.example.demo\""));
         assert!(qml.contains("A \\\"quoted\\\" title"));
         assert!(qml.contains("Hello\\\\world\\nORE"));
         assert!(qml.contains("oreRoot.actionTriggered(\"run-now\")"));
@@ -311,10 +382,26 @@ foreground = "#cdd6f4"
         assert!(qml.contains("oreColorAccent: \"#89b4fa\""));
         assert!(qml.contains("oreColorForeground: \"#cdd6f4\""));
         assert!(qml.contains("color: \"#1e1e2e\""));
+        assert!(qml.contains("color: oreRoot.oreColorForeground"));
     }
 
     #[test]
-    fn renders_item_root_for_embedded_hosts() {
+    fn renders_a_bar_widget_using_the_omarchy_host_type() {
+        let app = Application::new(
+            "io.github.example.clock",
+            "Clock",
+            Node::text("12:00"),
+        );
+        let qml = QmlRenderer::render_omarchy_bar_widget(&app, "io.github.example.clock");
+
+        assert!(qml.contains("import qs.Ui"));
+        assert!(qml.contains("BarWidget {"));
+        assert!(qml.contains("moduleName: \"io.github.example.clock\""));
+        assert!(qml.contains("implicitWidth: oreContent.implicitWidth"));
+    }
+
+    #[test]
+    fn renders_item_root_for_embedded_non_omarchy_hosts() {
         let app = Application::new("dev.example.widget", "Widget", Node::text("Hello"));
         let qml = QmlRenderer::render_item(&app);
 

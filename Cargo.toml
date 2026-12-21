@@ -6,6 +6,12 @@ members = [
     "crates/ore-omarchy",
     "crates/ore-gtk-theme",
 ]
+# A normal build uses the toolkit and QML path. GTK is an opt-in integration crate.
+default-members = [
+    "crates/ore-core",
+    "crates/ore-qml",
+    "crates/ore-omarchy",
+]
 
 [workspace.package]
 version = "0.1.0"
