@@ -1,0 +1,43 @@
+[project]
+package = "ore-multi-target"
+
+[[outputs]]
+name = "desktop-native"
+surface = "desktop"
+kind = "gtk-app"
+binary = "desktop"
+
+[[outputs]]
+name = "desktop-qml"
+surface = "desktop"
+kind = "qml-app"
+
+[[outputs]]
+name = "clock-plugin"
+surface = "clock"
+kind = "omarchy-bar-widget"
+id = "io.github.example.clock"
+name = "Example Clock"
+version = "0.1.0"
+display_name = "Example Clock"
+category = "Time"
+default_section = "centerEnd"
+allow_multiple = false
+author = "ORE example"
+description = "A clock plugin generated from the shared Rust UI project"
+license = "MIT"
+
+[[outputs]]
+name = "status-plugin"
+surface = "status"
+kind = "omarchy-bar-widget"
+id = "io.github.example.status"
+name = "Example Status"
+version = "0.1.0"
+display_name = "Example Status"
+category = "Utilities"
+default_section = "right"
+allow_multiple = true
+author = "ORE example"
+description = "A second plugin from the same Rust codebase"
+license = "MIT"

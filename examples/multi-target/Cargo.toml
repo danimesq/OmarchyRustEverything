@@ -1,0 +1,13 @@
+[package]
+name = "ore-multi-target"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
+ore-core = { path = "../../crates/ore-core" }
+ore-gtk = { path = "../../crates/ore-gtk" }

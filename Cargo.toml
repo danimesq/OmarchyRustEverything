@@ -6,6 +6,9 @@ members = [
     "crates/ore-gtk",
     "crates/ore-qml",
     "crates/ore-omarchy",
+    "crates/ore-build",
+    "crates/ore-cli",
+    "examples/multi-target",
 ]
 default-members = [
     "crates/ore-core",
@@ -13,6 +16,9 @@ default-members = [
     "crates/ore-gtk",
     "crates/ore-qml",
     "crates/ore-omarchy",
+    "crates/ore-build",
+    "crates/ore-cli",
+    "examples/multi-target",
 ]
 
 [workspace.package]
@@ -26,3 +32,4 @@ repository = "https://github.com/danimesq/OmarchyRustEverything"
 chromista = { git = "https://github.com/danimesq/Chromista", branch = "main" }
 ore-core = { path = "crates/ore-core" }
 ore-qml = { path = "crates/ore-qml" }
+ore-omarchy = { path = "crates/ore-omarchy" }
