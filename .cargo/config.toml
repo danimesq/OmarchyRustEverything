@@ -1,0 +1,4 @@
+[net]
+# Chromista and ORE repositories use Git's SHA-256 object format, which the
+# Cargo/libgit2 backend does not understand yet. Use the system Git client.
+git-fetch-with-cli = true

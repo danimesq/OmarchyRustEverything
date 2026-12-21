@@ -139,6 +139,17 @@ Controls emit stable action IDs; a host runtime must dispatch those IDs to
 application logic. A complete cross-process Rust/QML runtime and IPC transport
 remain future work.
 
+## Cargo and Git SHA-256
+
+ORE consumes Chromista from Git. Both repositories use Git's SHA-256 object
+format, so the system Git client is required for Cargo Git dependencies. The
+repository config enables Cargo's Git CLI backend. On development machines,
+set the default format before Cargo initializes a fresh dependency clone:
+
+```sh
+git config --global init.defaultObjectFormat sha256
+```
+
 ## Build and tests
 
 The default workspace builds the core, GTK theme adapter, native GTK backend,

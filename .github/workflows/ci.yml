@@ -27,9 +27,15 @@ jobs:
           components: rustfmt
       - name: Install GTK build dependencies
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
+      - name: Configure Git for SHA-256 dependency repositories
+        run: git config --global init.defaultObjectFormat sha256
       - name: Format Rust source
+        env:
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: cargo fmt --all
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Test workspace
+        env:
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: cargo test --workspace
