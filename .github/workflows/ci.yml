@@ -54,3 +54,16 @@ jobs:
 
       - name: Test workspace
         run: cargo test --workspace
+
+      - name: Exercise native, QML and multi-plugin outputs
+        run: |
+          cargo run -p ore-cli -- build --manifest examples/multi-target/ore.toml
+          test -f examples/multi-target/dist/desktop-native/desktop
+          test -f examples/multi-target/dist/desktop-qml/main.qml
+          test -f examples/multi-target/dist/desktop-qml/OreView.qml
+          test -f examples/multi-target/dist/clock-plugin/manifest.json
+          test -f examples/multi-target/dist/clock-plugin/BarWidget.qml
+          test -f examples/multi-target/dist/clock-plugin/OreView.qml
+          test -f examples/multi-target/dist/status-plugin/manifest.json
+          test -f examples/multi-target/dist/status-plugin/BarWidget.qml
+          test -f examples/multi-target/dist/status-plugin/OreView.qml
