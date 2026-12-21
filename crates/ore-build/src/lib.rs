@@ -171,7 +171,7 @@ pub struct OutputDefinition {
 pub enum OutputTarget {
     /// A normal Cargo binary. Its Rust entry point chooses the native ORE backend.
     RustApp {
-        /// The Cargo binary target that owns the GTK application lifecycle.
+        /// The Cargo binary target that owns the native application's lifecycle.
         binary: String,
     },
     /// A standalone Qt Quick desktop application.
@@ -209,7 +209,7 @@ pub enum BuildArtifact {
 
 /// Export every selected non-native target from a shared Rust UI project.
 ///
-/// Native Native Rust outputs are returned as Cargo build instructions; they are
+/// Native Rust outputs are returned as Cargo build instructions; they are
 /// compiled by the `ore` CLI with the user's ordinary Cargo toolchain.
 pub fn export_project(
     project: &UiProject,
@@ -285,6 +285,9 @@ pub fn export_project(
 
                 let mut options = BarWidgetOptions::new(display_name, category)
                     .allow_multiple(*allow_multiple);
+                if let Some(description) = description {
+                    options = options.description(description);
+                }
                 if let Some(section) = default_section {
                     options = options.default_section(parse_bar_section(section)?);
                 }
