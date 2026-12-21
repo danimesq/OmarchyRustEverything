@@ -84,6 +84,8 @@ impl BarSection {
 pub struct BarWidgetOptions {
     pub display_name: String,
     pub category: String,
+    /// Optional description shown by the Omarchy plugin browser.
+    pub description: Option<String>,
     pub default_section: Option<BarSection>,
     pub allow_multiple: bool,
 }
@@ -96,9 +98,16 @@ impl BarWidgetOptions {
         Self {
             display_name: display_name.into(),
             category: category.into(),
+            description: None,
             default_section: None,
             allow_multiple: false,
         }
+    }
+
+    /// Set the optional description displayed by Omarchy.
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
     }
 
     pub fn default_section(mut self, section: BarSection) -> Self {
@@ -171,6 +180,9 @@ pub fn bar_widget_manifest(
     }
     if let Some(license) = metadata.license.as_deref() {
         object.insert("license".into(), Value::String(license.to_owned()));
+    }
+    if let Some(description) = options.description.as_deref() {
+        manifest["barWidget"]["description"] = Value::String(description.to_owned());
     }
     if let Some(section) = options.default_section {
         manifest["barWidget"]["defaultSection"] = Value::String(section.as_str().into());
@@ -263,6 +275,7 @@ mod tests {
             .description("A clock built with ORE")
             .license("MIT");
         let options = BarWidgetOptions::new("Perla Clock", "Time")
+            .description("A clock built with ORE")
             .default_section(BarSection::CenterEnd);
         let manifest: Value =
             serde_json::from_str(&bar_widget_manifest(&metadata, &options)).unwrap();
@@ -274,6 +287,7 @@ mod tests {
         assert_eq!(manifest["description"], "A clock built with ORE");
         assert_eq!(manifest["license"], "MIT");
         assert_eq!(manifest["barWidget"]["displayName"], "Perla Clock");
+        assert_eq!(manifest["barWidget"]["description"], "A clock built with ORE");
         assert_eq!(manifest["barWidget"]["defaultSection"], "centerEnd");
     }
 
