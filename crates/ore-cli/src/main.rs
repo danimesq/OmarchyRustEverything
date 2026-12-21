@@ -91,12 +91,14 @@ fn build(args: Vec<String>) -> Result<(), String> {
     fs::create_dir_all(&output_path).map_err(|error| error.to_string())?;
 
     let mut native_binaries = BTreeSet::new();
+    let mut native_outputs = Vec::<(String, String)>::new();
     let mut qml_outputs = Vec::new();
 
     for output in &selected {
         match &output.target {
             OutputTarget::RustApp { binary } => {
                 native_binaries.insert(binary.clone());
+                native_outputs.push((output.name.clone(), binary.clone()));
             }
             _ => qml_outputs.push(output.name.clone()),
         }
@@ -125,6 +127,31 @@ fn build(args: Vec<String>) -> Result<(), String> {
         }
     }
 
+    if !native_outputs.is_empty() {
+        // Cargo puts workspace binaries in the workspace target directory.
+        // Copy each selected executable into its named output folder.
+        let target_directory = cargo_target_directory(&project_root)?;
+        let profile = if release { "release" } else { "debug" };
+
+        for (output_name, binary_name) in native_outputs {
+            let executable_name =
+                format!("{binary_name}{}", std::env::consts::EXE_SUFFIX);
+            let executable = target_directory.join(profile).join(&executable_name);
+            let destination = output_path.join(&output_name);
+            fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+
+            let copied = destination.join(&executable_name);
+            fs::copy(&executable, &copied).map_err(|error| {
+                format!(
+                    "could not package native binary {} into {}: {error}",
+                    executable.display(),
+                    copied.display()
+                )
+            })?;
+            println!("Packaged native binary: {}", copied.display());
+        }
+    }
+
     if !qml_outputs.is_empty() {
         run_export_runner(
             &project_root,
@@ -142,6 +169,37 @@ fn build(args: Vec<String>) -> Result<(), String> {
         output_path.display()
     );
     Ok(())
+}
+
+fn cargo_target_directory(project_root: &Path) -> Result<PathBuf, String> {
+    // Ask Cargo for the workspace target folder instead of assuming this
+    // application package owns its own target/ directory.
+    let output = std::process::Command::new("cargo")
+        .arg("metadata")
+        .arg("--no-deps")
+        .arg("--format-version")
+        .arg("1")
+        .arg("--manifest-path")
+        .arg(project_root.join("Cargo.toml"))
+        .current_dir(project_root)
+        .output()
+        .map_err(|error| format!("could not ask Cargo for its target directory: {error}"))?;
+
+    if !output.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Cargo returned invalid metadata JSON: {error}"))?;
+    let directory = metadata
+        .get("target_directory")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("Cargo metadata did not report target_directory")?;
+
+    Ok(PathBuf::from(directory))
 }
 
 fn run_export_runner(
