@@ -17,7 +17,7 @@ impl QmlRenderer {
     pub fn render_component(application: &Application) -> String {
         let padding = application.root().padding.unwrap_or(0.0);
         let mut output = String::new();
-        output.push_str("import QtQuick\nimport QtQuick.Controls\nimport \".\"\n\n");
+        output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
         output.push_str("Item {\n");
         output.push_str("    id: oreView\n");
         let _ = writeln!(output, "    objectName: {}", qml_string(application.id()));
@@ -49,7 +49,7 @@ impl QmlRenderer {
     /// The host window does not own UI content; it embeds the shared OreView.
     pub fn render_window(application: &Application) -> String {
         let mut output = String::new();
-        output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
+        output.push_str("import QtQuick\nimport QtQuick.Controls\nimport \".\"\n\n");
         output.push_str("ApplicationWindow {\n");
         output.push_str("    id: oreRoot\n");
         let _ = writeln!(output, "    objectName: {}", qml_string(application.id()));
@@ -67,7 +67,6 @@ impl QmlRenderer {
         // The desktop host's palette is exported by OreView from Chromista.
         output.push_str("    palette.window: oreContent.themeBackground\n");
         output.push_str("    palette.windowText: oreContent.themeForeground\n");
-        output.push_str("    }\n");
         output.push_str("}\n");
         output
     }
