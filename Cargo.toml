@@ -2,13 +2,15 @@
 resolver = "3"
 members = [
     "crates/ore-core",
+    "crates/ore-gtk-theme",
+    "crates/ore-gtk",
     "crates/ore-qml",
     "crates/ore-omarchy",
-    "crates/ore-gtk-theme",
 ]
-# A normal build uses the toolkit and QML path. GTK is an opt-in integration crate.
 default-members = [
     "crates/ore-core",
+    "crates/ore-gtk-theme",
+    "crates/ore-gtk",
     "crates/ore-qml",
     "crates/ore-omarchy",
 ]

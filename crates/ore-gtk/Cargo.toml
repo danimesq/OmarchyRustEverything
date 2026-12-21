@@ -1,0 +1,16 @@
+[package]
+name = "ore-gtk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "GTK4/libadwaita presentation backend for the ORE GUI toolkit"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5"] }
+async-channel = "2.5.0"
+chromista.workspace = true
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_14"] }
+ore-core.workspace = true
+ore-gtk-theme = { path = "../ore-gtk-theme" }

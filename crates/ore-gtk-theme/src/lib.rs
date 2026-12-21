@@ -1,7 +1,7 @@
-//! GTK4/libadwaita theme integration extracted from Chromista.
+//! GTK4/libadwaita theme integration extracted from the color engine.
 //!
-//! Chromista remains independent of GUI frameworks. This crate is a consumer
-//! adapter: it applies Chromista theme values to a GTK display.
+//! Chromista discovers and parses colors. This adapter owns the GTK-specific
+//! projection: libadwaita named colors, base component styles, and live apply.
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -12,9 +12,36 @@ use chromista::{
     ColorScheme, OmarchyProvider, Theme, ThemeEvent, ThemeLoadError, ThemeWatchError,
 };
 
+/// Shared base styles for ORE's GTK/libadwaita components.
+///
+/// These selectors provide a consistent visual vocabulary for application
+/// examples and higher-level ORE widgets. Applications may add their own CSS.
+const BASE_CSS: &str = r#"
+.edition-badge {
+  border-radius: 12px;
+  -gtk-icon-size: 22px;
+  background: alpha(@accent_bg_color, 0.16);
+  color: @accent_color;
+}
+.hero-title { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
+.hero-sub { opacity: 0.75; }
+.stage-title { font-size: 20px; font-weight: 700; }
+.big-percent { font-size: 54px; font-weight: 800; font-feature-settings: "tnum"; color: @accent_color; }
+.mono { font-family: monospace; font-size: 11px; opacity: 0.7; }
+progressbar.thick trough, progressbar.thick progress { min-height: 10px; border-radius: 6px; }
+.step-row { padding: 4px 0; }
+.step-row.pending { opacity: 0.45; }
+.step-row.active label { font-weight: 700; }
+.step-row.done image { color: @success_color; }
+statuspage.good image.icon { color: @success_color; opacity: 1; }
+statuspage.bad image.icon { color: @error_color; opacity: 1; }
+.pill-button { padding: 10px 28px; border-radius: 999px; font-weight: 700; }
+"#;
+
 /// Installs and updates a Chromista theme on a GTK display.
 pub struct GtkTheme {
     display: gtk::gdk::Display,
+    base_provider: gtk::CssProvider,
     themed_provider: gtk::CssProvider,
 }
 
@@ -22,8 +49,15 @@ impl GtkTheme {
     /// Install a parsed theme on the default GTK display.
     pub fn install(theme: &Theme) -> Result<Self, GtkThemeError> {
         let display = gtk::gdk::Display::default().ok_or(GtkThemeError::NoDisplay)?;
-        let themed_provider = gtk::CssProvider::new();
+        let base_provider = gtk::CssProvider::new();
+        base_provider.load_from_string(BASE_CSS);
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &base_provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
 
+        let themed_provider = gtk::CssProvider::new();
         gtk::style_context_add_provider_for_display(
             &display,
             &themed_provider,
@@ -32,6 +66,7 @@ impl GtkTheme {
 
         let installed = Self {
             display,
+            base_provider,
             themed_provider,
         };
         installed.apply(theme);
@@ -60,8 +95,12 @@ impl GtkTheme {
         let source = gtk::glib::timeout_add_local(Duration::from_millis(100), move || {
             loop {
                 match watcher.try_recv() {
-                    Ok(ThemeEvent::Changed(theme)) => apply_to_provider(&themed_provider, &theme),
-                    Ok(ThemeEvent::Error(error)) => eprintln!("ORE GTK theme: {error}"),
+                    Ok(ThemeEvent::Changed(theme)) => {
+                        apply_to_provider(&themed_provider, &theme);
+                    }
+                    Ok(ThemeEvent::Error(error)) => {
+                        eprintln!("ORE GTK theme: {error}");
+                    }
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                         return gtk::glib::ControlFlow::Break;
@@ -80,6 +119,12 @@ impl GtkTheme {
     /// Return the display receiving this theme.
     pub fn display(&self) -> &gtk::gdk::Display {
         &self.display
+    }
+
+    /// Return whether the base component CSS provider is retained.
+    pub fn has_base_styles(&self) -> bool {
+        let _keep_provider_alive = &self.base_provider;
+        true
     }
 }
 
@@ -172,7 +217,7 @@ mod tests {
     use super::gtk_css;
 
     #[test]
-    fn projects_omarchy_tokens_to_libadwaita_names() {
+    fn maps_omarchy_palette_to_libadwaita_named_colors() {
         let theme = Theme::from_omarchy_toml(
             r##"mode = "dark"
 accent = "#89b4fa"
