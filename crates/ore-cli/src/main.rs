@@ -95,7 +95,7 @@ fn build(args: Vec<String>) -> Result<(), String> {
 
     for output in &selected {
         match &output.target {
-            OutputTarget::GtkApp { binary } => {
+            OutputTarget::RustApp { binary } => {
                 native_binaries.insert(binary.clone());
             }
             _ => qml_outputs.push(output.name.clone()),
@@ -103,7 +103,7 @@ fn build(args: Vec<String>) -> Result<(), String> {
     }
 
     for binary in native_binaries {
-        println!("Building native Rust/GTK binary: {binary}");
+        println!("Building native Rust application: {binary}");
         let mut command = std::process::Command::new("cargo");
         command
             .arg("build")

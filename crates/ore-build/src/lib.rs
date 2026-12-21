@@ -75,10 +75,10 @@ impl BuildManifest {
                     output.name
                 )));
             }
-            if let OutputTarget::GtkApp { binary } = &output.target {
+            if let OutputTarget::RustApp { binary } = &output.target {
                 if binary.trim().is_empty() {
                     return Err(BuildError::Manifest(format!(
-                        "GTK output {:?} requires a Cargo binary name",
+                        "Native Rust output {:?} requires a Cargo binary name",
                         output.name
                     )));
                 }
@@ -169,8 +169,8 @@ pub struct OutputDefinition {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum OutputTarget {
-    /// A normal Rust binary using ORE's native GTK4/libadwaita backend.
-    GtkApp {
+    /// A normal Cargo binary. Its Rust entry point chooses the native ORE backend.
+    RustApp {
         /// The Cargo binary target that owns the GTK application lifecycle.
         binary: String,
     },
@@ -209,7 +209,7 @@ pub enum BuildArtifact {
 
 /// Export every selected non-native target from a shared Rust UI project.
 ///
-/// Native GTK outputs are returned as Cargo build instructions; they are
+/// Native Native Rust outputs are returned as Cargo build instructions; they are
 /// compiled by the `ore` CLI with the user's ordinary Cargo toolchain.
 pub fn export_project(
     project: &UiProject,
@@ -231,7 +231,7 @@ pub fn export_project(
         })?;
 
         match &output.target {
-            OutputTarget::GtkApp { binary } => {
+            OutputTarget::RustApp { binary } => {
                 artifacts.push(BuildArtifact::NativeCargoBinary {
                     output: output.name.clone(),
                     binary: binary.clone(),
