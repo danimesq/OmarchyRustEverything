@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Fetch the event ref itself so checkout resolves the advertised
+          # branch/PR ref rather than requesting an unadvertised raw SHA.
+          ref: ${{ github.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
