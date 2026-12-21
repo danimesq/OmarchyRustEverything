@@ -11,33 +11,49 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      # The repositories use Git's SHA-256 object format. Set the init default
-      # before checkout creates .git, otherwise the runner defaults to SHA-1.
+      # Both repositories use Git's SHA-256 object format.
       - uses: actions/checkout@v4
         env:
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: init.defaultObjectFormat
           GIT_CONFIG_VALUE_0: sha256
         with:
-          # Fetch the event ref itself so checkout resolves the advertised
-          # branch/PR ref rather than requesting an unadvertised raw SHA.
           ref: ${{ github.ref }}
+
+      # Check out Chromista as a local path dependency for CI. This avoids
+      # Cargo's Git fetch implementation trying to clone its SHA-256 repo.
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: init.defaultObjectFormat
+          GIT_CONFIG_VALUE_0: sha256
+        with:
+          repository: danimesq/Chromista
+          ref: main
+          path: .ci/chromista
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+
       - name: Install GTK build dependencies
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
-      - name: Configure Git for SHA-256 dependency repositories
-        run: git config --global init.defaultObjectFormat sha256
+
       - name: Format Rust source
         env:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: cargo fmt --all
-      - name: Remove stale Cargo Git clones created with SHA-1
-        run: rm -rf "$CARGO_HOME"/git/db/chromista-* "$CARGO_HOME"/git/checkouts/chromista-*
+
       - name: Check formatting
         run: cargo fmt --all -- --check
-      - name: Test workspace
+
+      - name: Test workspace against checked-out Chromista
         env:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-        run: cargo test --workspace
+        run: |
+          cat >> Cargo.toml <<'EOF'
+
+          [patch."https://github.com/danimesq/Chromista"]
+          chromista = { path = ".ci/chromista" }
+          EOF
+          cargo test --workspace
