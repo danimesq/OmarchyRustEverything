@@ -75,6 +75,14 @@ impl BuildManifest {
                     output.name
                 )));
             }
+            if let OutputTarget::GtkApp { binary } = &output.target {
+                if binary.trim().is_empty() {
+                    return Err(BuildError::Manifest(format!(
+                        "GTK output {:?} requires a Cargo binary name",
+                        output.name
+                    )));
+                }
+            }
             if let OutputTarget::OmarchyBarWidget {
                 id,
                 plugin_name,
@@ -114,16 +122,18 @@ impl BuildManifest {
         }
 
         let known: BTreeSet<&str> = self.outputs.iter().map(|output| output.name.as_str()).collect();
-        let mut selected = Vec::new();
         for name in names {
             if !known.contains(name.as_str()) {
                 return Err(BuildError::UnknownOutput(name.clone()));
             }
-            if let Some(output) = self.outputs.iter().find(|output| output.name == *name) {
-                selected.push(output);
-            }
         }
-        Ok(selected)
+
+        let requested: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+        Ok(self
+            .outputs
+            .iter()
+            .filter(|output| requested.contains(output.name.as_str()))
+            .collect())
     }
 
     /// Return the library crate name used by the generated export runner.
@@ -251,7 +261,7 @@ pub fn export_project(
             }
             OutputTarget::OmarchyBarWidget {
                 id,
-                name,
+                plugin_name,
                 version,
                 display_name,
                 category,
