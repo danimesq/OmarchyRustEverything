@@ -33,6 +33,8 @@ jobs:
         env:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: cargo fmt --all
+      - name: Remove stale Cargo Git clones created with SHA-1
+        run: rm -rf "$CARGO_HOME"/git/db/chromista-* "$CARGO_HOME"/git/checkouts/chromista-*
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Test workspace
