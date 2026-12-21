@@ -77,7 +77,7 @@ impl BuildManifest {
             }
             if let OutputTarget::OmarchyBarWidget {
                 id,
-                name,
+                plugin_name,
                 version,
                 display_name,
                 category,
@@ -86,7 +86,7 @@ impl BuildManifest {
             } = &output.target
             {
                 if id.trim().is_empty()
-                    || name.trim().is_empty()
+                    || plugin_name.trim().is_empty()
                     || version.trim().is_empty()
                     || display_name.trim().is_empty()
                     || category.trim().is_empty()
@@ -171,7 +171,7 @@ pub enum OutputTarget {
     /// An Omarchy third-party bar widget with its own manifest and entry point.
     OmarchyBarWidget {
         id: String,
-        name: String,
+        plugin_name: String,
         version: String,
         display_name: String,
         category: String,
@@ -262,7 +262,7 @@ pub fn export_project(
                 license,
             } => {
                 let path = destination.join(&output.name);
-                let mut metadata = PluginMetadata::new(id, name, version);
+                let mut metadata = PluginMetadata::new(id, plugin_name, version);
                 if let Some(author) = author {
                     metadata = metadata.author(author);
                 }
@@ -383,7 +383,7 @@ name = "clock-plugin"
 surface = "clock"
 kind = "omarchy-bar-widget"
 id = "io.github.example.clock"
-name = "Example Clock"
+plugin_name = "Example Clock"
 version = "0.1.0"
 display_name = "Example Clock"
 category = "Time"

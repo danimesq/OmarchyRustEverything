@@ -427,7 +427,7 @@ mod tests {
     fn shared_component_contains_widgets_and_semantic_actions() {
         let qml = QmlRenderer::render_component(&sample());
         assert!(qml.starts_with("import QtQuick"));
-        assert!(qml.contains("Node"));
+        assert!(qml.contains("Column {"));
         assert!(qml.contains("onClicked: oreView.actionTriggered(\"continue\")"));
         assert!(qml.contains("implicitWidth: oreContent.implicitWidth"));
     }
