@@ -6,7 +6,6 @@
 use std::fmt;
 
 use adw::prelude::*;
-use gtk::prelude::*;
 
 use chromista::OmarchyProvider;
 use ore_core::{Application, Node, UiEvent, Widget};
