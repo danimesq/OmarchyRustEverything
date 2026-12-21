@@ -1,121 +1,155 @@
 # OmarchyRustEverything (ORE) 🥇
 
-ORE is a Rust GUI toolkit inspired by the architecture and user experience of
-Omarchy's Omawrite application. Its goal is to let an application describe its
-interface once in Rust and present that interface through different hosts.
+ORE is a Rust GUI toolkit inspired by the real implementation of
+[Omarchy Media Writer](https://github.com/TheLinuxITGuy/omarchy-media-writer).
 
-The public `omacom/omawrite` reference application is **C++17 + Qt 6 + Qt
-Quick/QML**. ORE is not a Rust port of Omawrite and does not copy its source.
-It takes the useful architectural lesson: keep application behavior separate
-from the declarative presentation layer, and let the host render the interface.
+That project is written in **Rust, GTK4 and libadwaita**. Its UI is built
+directly from Rust widgets, its styling is GTK CSS, and it follows Omarchy's
+active `colors.toml` while running. ORE adopts those architectural ideas and
+turns them into a reusable toolkit with more than one presentation target.
 
-## Workspace
+## Architecture
 
 | Crate | Responsibility |
 | --- | --- |
-| `ore-core` | Rust GUI model, widgets, layout tree, application metadata and Chromista theme input |
-| `ore-qml` | QML renderer for desktop windows, embeddable Items and Omarchy bar widgets |
-| `ore-omarchy` | Omarchy bar-widget packaging and schema-version-1 manifest generation |
-| `ore-gtk-theme` | Optional GTK4/libadwaita theme bridge |
+| `ore-core` | Backend-neutral application model, widget tree and semantic UI events |
+| `ore-gtk` | Primary native GTK4/libadwaita renderer |
+| `ore-gtk-theme` | GTK CSS, libadwaita color mapping and live theme application |
+| `ore-qml` | Additional Qt Quick/QML renderer for QML-capable hosts |
+| `ore-omarchy` | Omarchy plugin packaging for supported QML plugin surfaces |
 
-ORE depends on [Chromista](https://github.com/danimesq/Chromista) in one
-direction. Chromista owns color parsing, palettes, theme sources and watching;
-ORE owns widgets, GUI presentation and host integration.
+ORE consumes [Chromista](https://github.com/danimesq/Chromista). Chromista
+discovers, parses, validates and watches color themes. ORE owns widgets,
+layouts, application lifecycle, GUI styling and backend-specific behavior.
 
-## Rust interface example
+```text
+Rust application
+      │
+      ▼
+   ore-core
+      │
+      ├── ore-gtk ─────── GTK4 / libadwaita desktop application
+      │       └── ore-gtk-theme ── Chromista palette → GTK named colors + CSS
+      │
+      └── ore-qml ─────── Qt Quick / QML presentation
+              └── ore-omarchy ─── Omarchy plugin package
+```
+
+**GTK4/libadwaita is the primary implementation path.** QML is an additional
+backend for hosts such as Quickshell. The reference Media Writer application
+does not use QML.
+
+## Rust GUI example
 
 ```rust
-use ore_core::{Application, Node};
-use ore_qml::QmlRenderer;
+use ore_core::{Application, Node, UiEvent};
+use ore_gtk::GtkRenderer;
 
-fn main() -> std::io::Result<()> {
-    let app = Application::new(
-        "dev.example.hello",
-        "Hello from ORE",
-        Node::column([
-            Node::text("One Rust UI, several possible hosts"),
-            Node::button("Continue").on_click("continue"),
-            Node::text_field().placeholder("Type something..."),
-        ])
-        .spacing(16.0)
-        .padding(24.0),
-    );
+fn main() {
+    let app = adw::Application::builder()
+        .application_id("dev.example.ore.hello")
+        .build();
 
-    let qml = QmlRenderer::render_window(&app);
-    std::fs::write("target/hello.qml", qml)
+    app.connect_activate(|app| {
+        let definition = Application::new(
+            "dev.example.ore.hello",
+            "Hello from ORE",
+            Node::column([
+                Node::text("Hello from Rust").css_class("hero-title"),
+                Node::text("The active Omarchy theme is applied automatically."),
+                Node::button("Continue").on_click("continue"),
+            ])
+            .spacing(16.0)
+            .padding(24.0),
+        );
+
+        let rendered = GtkRenderer::build_window(app, &definition)
+            .expect("could not build ORE window");
+        rendered.present();
+
+        let events = rendered.events();
+        gtk::glib::spawn_future_local(async move {
+            while let Ok(event) = events.recv().await {
+                match event {
+                    UiEvent::ActionTriggered { action_id } => {
+                        println!("action: {action_id}");
+                    }
+                    UiEvent::TextSubmitted { action_id, text } => {
+                        println!("{action_id}: {text}");
+                    }
+                }
+            }
+        });
+
+        // Keep `rendered` alive for the lifetime of its GTK window so the
+        // active theme watcher and generated CSS provider remain attached.
+    });
+
+    app.run();
 }
 ```
 
-Run the example with:
+Run the native GTK example:
+
+```sh
+cargo run -p ore-gtk --example hello
+```
+
+## Theme behavior
+
+When an application does not provide an explicit Chromista theme, the GTK
+backend attempts to discover Omarchy's active theme from the XDG state/config
+locations. It maps the source palette into libadwaita named colors, applies the
+base ORE component CSS, and polls for changes every two seconds. Switching
+themes updates the running window without restarting it.
+
+An application may instead attach a parsed theme explicitly:
+
+```rust
+let theme = chromista::OmarchyProvider::discover()
+    .expect("Omarchy theme not found")
+    .load()?;
+
+let definition = Application::new("dev.example.app", "Example", root)
+    .with_theme(theme);
+```
+
+## Additional QML target
+
+The QML backend consumes the same `ore-core` widget tree. It can generate a
+standalone `ApplicationWindow`, an embeddable `Item`, or the QML entry point
+used by the Omarchy bar-widget exporter:
 
 ```sh
 cargo run -p ore-qml --example hello
 ```
 
-## Omarchy bar-widget export
-
-The Omarchy exporter currently targets a real `BarWidget` QML root, not a
-generic Qt `Item`. It writes `BarWidget.qml` and a schema-version-1
-`manifest.json` with matching entry points:
-
-```rust
-use ore_core::{Application, Node};
-use ore_omarchy::{BarSection, BarWidgetOptions, PluginMetadata, export_plugin};
-use std::path::Path;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let app = Application::new(
-        "io.github.example.status",
-        "Status",
-        Node::text("All systems ready"),
-    );
-
-    let metadata = PluginMetadata::new(
-        "io.github.example.status",
-        "Example Status",
-        "0.1.0",
-    )
-    .author("Example Author")
-    .description("A tiny ORE-powered bar widget")
-    .license("MIT");
-
-    let options = BarWidgetOptions::new("Example Status", "Utilities")
-        .default_section(BarSection::CenterEnd);
-
-    export_plugin(&app, &metadata, &options, Path::new("./dist/status"))?;
-    Ok(())
-}
-```
-
-The generated folder can be checked with `omarchy plugin validate` and
-`qmllint -I "$OMARCHY_PATH/shell" BarWidget.qml` on an installed Omarchy
-system. Runtime-specific APIs and styling still need to be checked against the
-installed Omarchy version.
+The QML target is not a translation of arbitrary Rust source or closures.
+Controls emit stable action IDs; a host runtime must dispatch those IDs to
+application logic. A complete cross-process Rust/QML runtime and IPC transport
+remain future work.
 
 ## Build and tests
 
+The default workspace builds the core, GTK theme adapter, native GTK backend,
+QML renderer and Omarchy packaging crate.
+
 ```sh
 cargo fmt --all -- --check
-cargo test
+cargo test --workspace
 ```
 
-The default workspace members are the backend-neutral toolkit, QML renderer
-and Omarchy exporter. The optional GTK adapter can be built explicitly with
-`cargo test -p ore-gtk-theme`; it needs GTK 4.14+ and libadwaita 1.5+
-development libraries.
+GTK builds need GTK 4.14+ and libadwaita 1.5+ development libraries. QML
+generation itself does not require Qt installed; rendering generated QML
+requires a compatible Qt Quick host.
 
-The QML renderer does not need Qt installed to generate QML. Running the
-resulting interface requires a Qt 6 / Qt Quick host.
+## Current scope
 
-## Current boundary
+Implemented: shared Rust widget model; Column, Row, Card, Text, Button,
+TextField, Image, Separator, ProgressBar and Spacer primitives; native GTK
+rendering; semantic button/text-entry events; Chromista theme application;
+QML generation; Omarchy bar-widget packaging; GTK/QML theme projection.
 
-Implemented: a typed Rust widget tree, deterministic QML generation, Chromista
-color export into QML, Omarchy bar-widget packaging, and an extracted GTK
-live-theme adapter.
-
-Not implemented yet: closure-to-QML translation, a Rust-to-QML process
-runtime, IPC/action dispatch, full GTK widget rendering, panel/overlay/menu
-host wrappers, automatic desktop packaging, and feature-equivalent support
-for every Omarchy plugin surface. Rust closures are never translated into
-QML source; the UI model carries stable action IDs for a host runtime to
-dispatch.
+Planned: richer libadwaita navigation/preferences/dialog widgets, full GTK/QML
+feature parity, data bindings and reactive state, a managed Rust runtime with
+IPC for shell plugins, desktop packaging, and additional presentation targets.

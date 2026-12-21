@@ -192,13 +192,11 @@ fn render_node(
     }
 
     match node.widget {
-        Widget::Column | Widget::Row | Widget::Card => {
+        Widget::Column | Widget::Row => {
             if is_root {
                 let _ = writeln!(output, "{child_indent}anchors.fill: parent");
                 let padding = node.padding.unwrap_or(24.0);
                 let _ = writeln!(output, "{child_indent}anchors.margins: {}", number(padding));
-            } else if let Some(padding) = node.padding {
-                let _ = writeln!(output, "{child_indent}padding: {}", number(padding));
             }
             if let Some(spacing) = node.spacing {
                 let _ = writeln!(output, "{child_indent}spacing: {}", number(spacing));
@@ -210,16 +208,43 @@ fn render_node(
                 let _ = writeln!(output, "{child_indent}height: {}", number(height));
             }
             if let Some(background) = node.background.as_ref() {
-                let property = if node.widget == Widget::Card { "background" } else { "background" };
                 let _ = writeln!(
                     output,
-                    "{child_indent}{property}: Rectangle {{ color: {} }}",
+                    "{child_indent}Rectangle {{ anchors.fill: parent; z: -1; color: {} }}",
                     qml_string(background.as_css())
                 );
             }
             for child in &node.children {
                 output.push_str(&render_node(child, depth + 1, false, application));
             }
+        }
+        Widget::Card => {
+            if let Some(width) = node.width {
+                let _ = writeln!(output, "{child_indent}width: {}", number(width));
+            }
+            if let Some(height) = node.height {
+                let _ = writeln!(output, "{child_indent}height: {}", number(height));
+            }
+            let padding = node.padding.unwrap_or(16.0);
+            let _ = writeln!(output, "{child_indent}padding: {}", number(padding));
+            if let Some(background) = node.background.as_ref() {
+                let _ = writeln!(
+                    output,
+                    "{child_indent}background: Rectangle {{ color: {} }}",
+                    qml_string(background.as_css())
+                );
+            }
+            output.push_str(&format!("{child_indent}Column {{\n"));
+            let _ = writeln!(
+                output,
+                "{}spacing: {}",
+                "    ".repeat(depth + 2),
+                number(node.spacing.unwrap_or(12.0))
+            );
+            for child in &node.children {
+                output.push_str(&render_node(child, depth + 2, false, application));
+            }
+            let _ = writeln!(output, "{child_indent}}}");
         }
         Widget::Text => {
             let _ = writeln!(
@@ -297,18 +322,18 @@ fn render_node(
         }
         Widget::Separator => {
             output.push_str(&format!("{child_indent}height: 1\n"));
-            output.push_str(&format!("{child_indent}width: parent.width\n"));
+            let _ = writeln!(
+                output,
+                "{child_indent}width: {}",
+                node.width.map(number).unwrap_or_else(|| "200".into())
+            );
             let color = node
                 .foreground
                 .as_ref()
                 .map(|color| color.as_css())
                 .or_else(|| theme_color(application, "foreground"))
                 .unwrap_or("#808080");
-            let _ = writeln!(
-                output,
-                "{child_indent}color: {}",
-                qml_string(color)
-            );
+            let _ = writeln!(output, "{child_indent}color: {}", qml_string(color));
             output.push_str(&format!("{child_indent}opacity: 0.35\n"));
         }
         Widget::ProgressBar => {
@@ -422,12 +447,16 @@ foreground = "#cdd6f4"
     }
 
     #[test]
-    fn renders_omarchy_bar_widget_host_component() {
-        let app = Application::new("io.github.example.clock", "Clock", Node::text("12:00"));
-        let qml = QmlRenderer::render_omarchy_bar_widget(&app, "io.github.example.clock");
+    fn renders_embedded_hosts_and_native_bar_widget_root() {
+        let app = Application::new("dev.example.widget", "Widget", Node::card([Node::text("Clock")]));
+        let item = QmlRenderer::render_item(&app);
+        assert!(item.starts_with("import QtQuick"));
+        assert!(item.contains("Item {"));
+        assert!(item.contains("Frame {"));
 
-        assert!(qml.contains("import qs.Ui"));
-        assert!(qml.contains("BarWidget {"));
-        assert!(qml.contains("moduleName: \"io.github.example.clock\""));
+        let bar = QmlRenderer::render_omarchy_bar_widget(&app, "dev.example.widget");
+        assert!(bar.contains("import qs.Ui"));
+        assert!(bar.contains("BarWidget {"));
+        assert!(bar.contains("moduleName: \"dev.example.widget\""));
     }
 }
