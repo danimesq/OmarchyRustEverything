@@ -1,0 +1,15 @@
+[package]
+name = "ore-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "ORE multi-target application and plugin build command"
+
+[[bin]]
+name = "ore"
+path = "src/main.rs"
+
+[dependencies]
+ore-build = { path = "../ore-build" }

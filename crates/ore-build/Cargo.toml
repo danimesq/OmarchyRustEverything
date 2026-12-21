@@ -1,0 +1,15 @@
+[package]
+name = "ore-build"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Multi-target build manifest and QML/Omarchy artifact exporter for ORE"
+
+[dependencies]
+ore-core.workspace = true
+ore-qml.workspace = true
+ore-omarchy = { path = "../ore-omarchy" }
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2.3"
