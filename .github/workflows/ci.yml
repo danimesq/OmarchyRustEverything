@@ -32,6 +32,15 @@ jobs:
           ref: main
           path: .ci/chromista
 
+      # Apply the local source override before Cargo metadata is invoked by fmt.
+      - name: Patch Chromista to the local checkout
+        run: |
+          cat >> Cargo.toml <<'EOF'
+
+          [patch."https://github.com/danimesq/Chromista"]
+          chromista = { path = ".ci/chromista" }
+          EOF
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -40,20 +49,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
 
       - name: Format Rust source
-        env:
-          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
         run: cargo fmt --all
 
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Test workspace against checked-out Chromista
-        env:
-          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-        run: |
-          cat >> Cargo.toml <<'EOF'
-
-          [patch."https://github.com/danimesq/Chromista"]
-          chromista = { path = ".ci/chromista" }
-          EOF
-          cargo test --workspace
+      - name: Test workspace
+        run: cargo test --workspace
