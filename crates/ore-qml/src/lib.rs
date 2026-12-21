@@ -38,7 +38,7 @@ impl QmlRenderer {
         output.push_str("        spacing: oreView.contentSpacing\n");
         output.push_str("        implicitWidth: childrenRect.width + oreView.contentPadding * 2\n");
         output.push_str("        implicitHeight: childrenRect.height + oreView.contentPadding * 2\n");
-        output.push_str(&render_node(application.root(), 2, application));
+        output.push_str(&render_node(application.root(), 2, true, application));
         output.push_str("    }\n");
         output.push_str("}\n");
         output
@@ -207,22 +207,38 @@ fn qml_theme_property(key: &str) -> String {
     result
 }
 
-fn render_node(node: &Node, depth: usize, application: &Application) -> String {
+fn render_node(
+    node: &Node,
+    depth: usize,
+    is_root: bool,
+    application: &Application,
+) -> String {
     let indent = "    ".repeat(depth);
     let child_indent = "    ".repeat(depth + 1);
     let mut output = String::new();
 
-    let component = match node.widget {
-        Widget::Column => "Column",
-        Widget::Row => "Row",
-        Widget::Card => "Frame",
-        Widget::Text => "Text",
-        Widget::Button => "Button",
-        Widget::TextField => "TextField",
-        Widget::Image => "ToolButton",
-        Widget::Separator => "Rectangle",
-        Widget::ProgressBar => "ProgressBar",
-        Widget::Spacer => "Item",
+    // QML Column and Row are Positioners, not Controls, so they do not
+    // support a background property. Wrap layouts that need a visual surface
+    // or nested padding in a Rectangle and keep the layout inside it.
+    let wrap_layout = matches!(node.widget, Widget::Column | Widget::Row)
+        && (node.background.is_some()
+            || (!is_root && node.padding.is_some_and(|padding| padding > 0.0)));
+
+    let component = if wrap_layout {
+        "Rectangle"
+    } else {
+        match node.widget {
+            Widget::Column => "Column",
+            Widget::Row => "Row",
+            Widget::Card => "Frame",
+            Widget::Text => "Text",
+            Widget::Button => "Button",
+            Widget::TextField => "TextField",
+            Widget::Image => "ToolButton",
+            Widget::Separator => "Rectangle",
+            Widget::ProgressBar => "ProgressBar",
+            Widget::Spacer => "Item",
+        }
     };
     let _ = writeln!(output, "{indent}{component} {{");
 
@@ -232,24 +248,86 @@ fn render_node(node: &Node, depth: usize, application: &Application) -> String {
 
     match node.widget {
         Widget::Column | Widget::Row => {
-            if let Some(spacing) = node.spacing {
-                let _ = writeln!(output, "{child_indent}spacing: {}", number(spacing));
-            }
-            if let Some(width) = node.width {
-                let _ = writeln!(output, "{child_indent}width: {}", number(width));
-            }
-            if let Some(height) = node.height {
-                let _ = writeln!(output, "{child_indent}height: {}", number(height));
-            }
-            if let Some(background) = node.background.as_ref() {
+            if wrap_layout {
+                let padding = if is_root {
+                    0.0
+                } else {
+                    node.padding.unwrap_or(0.0)
+                };
+                let background = node
+                    .background
+                    .as_ref()
+                    .map(|color| color.as_css())
+                    .unwrap_or("transparent");
                 let _ = writeln!(
                     output,
-                    "{child_indent}background: Rectangle {{ color: {} }}",
-                    qml_string(background.as_css())
+                    "{child_indent}color: {}",
+                    qml_string(background)
                 );
-            }
-            for child in &node.children {
-                output.push_str(&render_node(child, depth + 1, application));
+                let _ = writeln!(
+                    output,
+                    "{child_indent}implicitWidth: childrenRect.width + {}",
+                    number(padding * 2.0)
+                );
+                let _ = writeln!(
+                    output,
+                    "{child_indent}implicitHeight: childrenRect.height + {}",
+                    number(padding * 2.0)
+                );
+                if let Some(width) = node.width {
+                    let _ = writeln!(output, "{child_indent}width: {}", number(width));
+                }
+                if let Some(height) = node.height {
+                    let _ = writeln!(output, "{child_indent}height: {}", number(height));
+                }
+
+                let layout = if node.widget == Widget::Column {
+                    "Column"
+                } else {
+                    "Row"
+                };
+                let _ = writeln!(output, "{child_indent}{layout} {{");
+                let layout_indent = "    ".repeat(depth + 2);
+                let _ = writeln!(output, "{layout_indent}x: {}", number(padding));
+                let _ = writeln!(output, "{layout_indent}y: {}", number(padding));
+                if node.width.is_some() {
+                    let _ = writeln!(
+                        output,
+                        "{layout_indent}width: Math.max(0, parent.width - {})",
+                        number(padding * 2.0)
+                    );
+                }
+                if node.height.is_some() {
+                    let _ = writeln!(
+                        output,
+                        "{layout_indent}height: Math.max(0, parent.height - {})",
+                        number(padding * 2.0)
+                    );
+                }
+                if let Some(spacing) = node.spacing {
+                    let _ = writeln!(
+                        output,
+                        "{layout_indent}spacing: {}",
+                        number(spacing)
+                    );
+                }
+                for child in &node.children {
+                    output.push_str(&render_node(child, depth + 2, false, application));
+                }
+                let _ = writeln!(output, "{child_indent}}}");
+            } else {
+                if let Some(spacing) = node.spacing {
+                    let _ = writeln!(output, "{child_indent}spacing: {}", number(spacing));
+                }
+                if let Some(width) = node.width {
+                    let _ = writeln!(output, "{child_indent}width: {}", number(width));
+                }
+                if let Some(height) = node.height {
+                    let _ = writeln!(output, "{child_indent}height: {}", number(height));
+                }
+                for child in &node.children {
+                    output.push_str(&render_node(child, depth + 1, false, application));
+                }
             }
         }
         Widget::Card => {
@@ -273,7 +351,7 @@ fn render_node(node: &Node, depth: usize, application: &Application) -> String {
                 number(node.spacing.unwrap_or(12.0))
             );
             for child in &node.children {
-                output.push_str(&render_node(child, depth + 2, application));
+                output.push_str(&render_node(child, depth + 2, false, application));
             }
             let _ = writeln!(output, "{child_indent}}}");
         }
@@ -503,6 +581,27 @@ mod tests {
         assert!(qml.contains("Column {"));
         assert!(qml.contains("onClicked: oreView.actionTriggered(\"continue\")"));
         assert!(qml.contains("implicitWidth: oreContent.implicitWidth"));
+    }
+
+    #[test]
+    fn renders_layout_backgrounds_with_a_rectangle_host() {
+        let app = Application::new(
+            "dev.example.surface",
+            "Surface",
+            Node::column([
+                Node::text("Surface content"),
+                Node::row([Node::text("Nested row")])
+                    .padding(8.0)
+                    .background(chromista::Color::parse("#223344").unwrap()),
+            ])
+            .background(chromista::Color::parse("#101820").unwrap()),
+        );
+        let qml = QmlRenderer::render_component(&app);
+
+        assert!(qml.contains("Rectangle {"));
+        assert!(qml.contains("color: \"#101820\""));
+        assert!(qml.contains("color: \"#223344\""));
+        assert!(!qml.contains("background: Rectangle"));
     }
 
     #[test]
