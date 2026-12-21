@@ -173,6 +173,13 @@ Rust source code. Rust logic remains in the application package. The QML
 controls emit semantic action IDs; a managed host runtime/IPC bridge that
 dispatches those IDs into a long-running Rust process remains future work.
 
+For Omarchy bar widgets, the generated host binds the shared `OreView`
+theme properties to the shell's live `qs.Commons.Color` singleton
+(foreground, background, accent, urgent and muted). This lets the widget
+follow theme changes while Quickshell is running. Standalone QML applications
+instead receive the color tokens attached to their Rust `Application`
+through Chromista.
+
 ## Theme behavior
 
 When a native GTK application does not provide an explicit Chromista theme,
