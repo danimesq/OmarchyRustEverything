@@ -32,14 +32,12 @@ jobs:
           ref: main
           path: .ci/chromista
 
-      # Apply the local source override before Cargo metadata is invoked by fmt.
-      - name: Patch Chromista to the local checkout
+      # Use the checked-out Chromista source for CI instead of a remote Git
+      # dependency. The published workspace manifest remains Git-based.
+      - name: Use local Chromista source in CI
         run: |
-          cat >> Cargo.toml <<'EOF'
-
-          [patch."https://github.com/danimesq/Chromista"]
-          chromista = { path = ".ci/chromista" }
-          EOF
+          sed -i 's#chromista = { git = "https://github.com/danimesq/Chromista", branch = "main" }#chromista = { path = ".ci/chromista" }#' Cargo.toml
+          grep -F 'chromista = { path = ".ci/chromista" }' Cargo.toml
 
       - uses: dtolnay/rust-toolchain@stable
         with:
