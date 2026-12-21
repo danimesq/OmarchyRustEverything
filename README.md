@@ -41,7 +41,15 @@ does not use QML.
 
 ## Rust GUI example
 
+The complete runnable example is in
+[`crates/ore-gtk/examples/hello.rs`](crates/ore-gtk/examples/hello.rs).
+
 ```rust
+use std::{cell::RefCell, rc::Rc};
+
+use adw::prelude::*;
+use gtk::glib;
+use gtk4 as gtk;
 use ore_core::{Application, Node, UiEvent};
 use ore_gtk::GtkRenderer;
 
@@ -50,7 +58,11 @@ fn main() {
         .application_id("dev.example.ore.hello")
         .build();
 
-    app.connect_activate(|app| {
+    // Keep the rendered window alive so its theme watcher remains active.
+    let windows = Rc::new(RefCell::new(Vec::new()));
+    let windows_for_activate = Rc::clone(&windows);
+
+    app.connect_activate(move |app| {
         let definition = Application::new(
             "dev.example.ore.hello",
             "Hello from ORE",
@@ -65,10 +77,11 @@ fn main() {
 
         let rendered = GtkRenderer::build_window(app, &definition)
             .expect("could not build ORE window");
-        rendered.present();
-
         let events = rendered.events();
-        gtk::glib::spawn_future_local(async move {
+        rendered.present();
+        windows_for_activate.borrow_mut().push(rendered);
+
+        glib::spawn_future_local(async move {
             while let Ok(event) = events.recv().await {
                 match event {
                     UiEvent::ActionTriggered { action_id } => {
@@ -80,9 +93,6 @@ fn main() {
                 }
             }
         });
-
-        // Keep `rendered` alive for the lifetime of its GTK window so the
-        // active theme watcher and generated CSS provider remain attached.
     });
 
     app.run();
@@ -98,10 +108,10 @@ cargo run -p ore-gtk --example hello
 ## Theme behavior
 
 When an application does not provide an explicit Chromista theme, the GTK
-backend attempts to discover Omarchy's active theme from the XDG state/config
-locations. It maps the source palette into libadwaita named colors, applies the
-base ORE component CSS, and polls for changes every two seconds. Switching
-themes updates the running window without restarting it.
+backend attempts to discover the active Omarchy palette from the XDG state and
+config locations. It maps the source palette into libadwaita named colors,
+applies the base ORE component CSS, and polls for changes every two seconds.
+Switching themes updates the running window without restarting it.
 
 An application may instead attach a parsed theme explicitly:
 
@@ -148,7 +158,7 @@ requires a compatible Qt Quick host.
 Implemented: shared Rust widget model; Column, Row, Card, Text, Button,
 TextField, Image, Separator, ProgressBar and Spacer primitives; native GTK
 rendering; semantic button/text-entry events; Chromista theme application;
-QML generation; Omarchy bar-widget packaging; GTK/QML theme projection.
+QML generation; Omarchy bar-widget packaging; GTK/QML color projection.
 
 Planned: richer libadwaita navigation/preferences/dialog widgets, full GTK/QML
 feature parity, data bindings and reactive state, a managed Rust runtime with

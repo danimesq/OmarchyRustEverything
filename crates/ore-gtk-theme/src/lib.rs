@@ -14,8 +14,7 @@ use chromista::{
 
 /// Shared base styles for ORE's GTK/libadwaita components.
 ///
-/// These selectors provide a consistent visual vocabulary for application
-/// examples and higher-level ORE widgets. Applications may add their own CSS.
+/// Applications may add their own CSS on top of these semantic component classes.
 const BASE_CSS: &str = r#"
 .edition-badge {
   border-radius: 12px;
@@ -41,7 +40,7 @@ statuspage.bad image.icon { color: @error_color; opacity: 1; }
 /// Installs and updates a Chromista theme on a GTK display.
 pub struct GtkTheme {
     display: gtk::gdk::Display,
-    base_provider: gtk::CssProvider,
+    _base_provider: gtk::CssProvider,
     themed_provider: gtk::CssProvider,
 }
 
@@ -66,7 +65,7 @@ impl GtkTheme {
 
         let installed = Self {
             display,
-            base_provider,
+            _base_provider: base_provider,
             themed_provider,
         };
         installed.apply(theme);
@@ -119,12 +118,6 @@ impl GtkTheme {
     /// Return the display receiving this theme.
     pub fn display(&self) -> &gtk::gdk::Display {
         &self.display
-    }
-
-    /// Return whether the base component CSS provider is retained.
-    pub fn has_base_styles(&self) -> bool {
-        let _keep_provider_alive = &self.base_provider;
-        true
     }
 }
 
