@@ -27,6 +27,7 @@ impl QmlRenderer {
         output.push_str("    implicitWidth: oreContent.implicitWidth\n");
         output.push_str("    implicitHeight: oreContent.implicitHeight\n");
         write_theme_properties(&mut output, application, 1);
+        write_host_theme_properties(&mut output, application, 1);
         output.push('\n');
         output.push_str("    Column {\n");
         output.push_str("        id: oreContent\n");
@@ -62,6 +63,11 @@ impl QmlRenderer {
         output.push_str("        anchors.fill: parent\n");
         output.push_str("        onActionTriggered: oreRoot.actionTriggered(actionId)\n");
         output.push_str("    }\n");
+        output.push_str("    color: oreContent.themeBackground\n");
+        // The desktop host's palette is exported by OreView from Chromista.
+        output.push_str("    palette.window: oreContent.themeBackground\n");
+        output.push_str("    palette.windowText: oreContent.themeForeground\n");
+        output.push_str("    }\n");
         output.push_str("}\n");
         output
     }
@@ -78,7 +84,7 @@ impl QmlRenderer {
         plugin_id: &str,
     ) -> String {
         let mut output = String::new();
-        output.push_str("import QtQuick\nimport qs.Ui\nimport \".\"\n\n");
+        output.push_str("import QtQuick\nimport qs.Ui\nimport qs.Commons as Commons\nimport \".\"\n\n");
         output.push_str("BarWidget {\n");
         output.push_str("    id: oreRoot\n");
         let _ = writeln!(output, "    moduleName: {}", qml_string(plugin_id));
@@ -89,6 +95,11 @@ impl QmlRenderer {
         output.push_str("        id: oreView\n");
         output.push_str("        width: implicitWidth\n");
         output.push_str("        height: implicitHeight\n");
+        output.push_str("        themeForeground: Commons.Color.foreground\n");
+        output.push_str("        themeBackground: Commons.Color.background\n");
+        output.push_str("        themeAccent: Commons.Color.accent\n");
+        output.push_str("        themeUrgent: Commons.Color.urgent\n");
+        output.push_str("        themeMuted: Commons.Color.muted\n");
         output.push_str("        onActionTriggered: oreRoot.actionTriggered(actionId)\n");
         output.push_str("    }\n");
         output.push_str("}\n");
@@ -132,6 +143,38 @@ fn write_theme_properties(output: &mut String, application: &Application, depth:
             output,
             "{indent}readonly property color {property}: {}",
             qml_string(color.as_css())
+        );
+    }
+}
+
+/// Emit the semantic palette consumed by ORE controls.
+///
+/// A desktop QML app gets the parsed Chromista palette when one is attached.
+/// An Omarchy wrapper can override these bindings with the shell's live Color
+/// singleton, so bar widgets track theme changes while the shell is running.
+fn write_host_theme_properties(
+    output: &mut String,
+    application: &Application,
+    depth: usize,
+) {
+    let indent = "    ".repeat(depth);
+    let token = |key: &str, fallback: &str| {
+        theme_color(application, key).unwrap_or(fallback)
+    };
+
+    let properties = [
+        ("themeForeground", token("foreground", "#242424")),
+        ("themeBackground", token("background", "#f5f5f5")),
+        ("themeAccent", token("accent", "#3584e4")),
+        ("themeUrgent", token("red", "#c01c28")),
+        ("themeMuted", token("muted", "#777777")),
+    ];
+
+    for (name, value) in properties {
+        let _ = writeln!(
+            output,
+            "{indent}property color {name}: {}",
+            qml_string(value)
         );
     }
 }
@@ -245,12 +288,10 @@ fn render_node(node: &Node, depth: usize, application: &Application) -> String {
                     "{child_indent}color: {}",
                     qml_string(foreground.as_css())
                 );
-            } else if theme_color(application, "foreground").is_some() {
-                let _ = writeln!(
-                    output,
-                    "{child_indent}color: oreView.{}",
-                    qml_theme_property("foreground")
-                );
+            } else {
+                output.push_str(&format!(
+                    "{child_indent}color: oreView.themeForeground\\n"
+                ));
             }
             if node.wrap.unwrap_or(true) {
                 let _ = writeln!(output, "{child_indent}wrapMode: Text.WordWrap");
@@ -268,6 +309,18 @@ fn render_node(node: &Node, depth: usize, application: &Application) -> String {
             if let Some(enabled) = node.enabled {
                 let _ = writeln!(output, "{child_indent}enabled: {enabled}");
             }
+            output.push_str(&format!(
+                "{child_indent}palette.buttonText: oreView.themeForeground\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.button: oreView.themeBackground\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.highlight: oreView.themeAccent\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.highlightedText: oreView.themeBackground\\n"
+            ));
             if let Some(action) = node.action.as_deref() {
                 let _ = writeln!(
                     output,
@@ -287,6 +340,21 @@ fn render_node(node: &Node, depth: usize, application: &Application) -> String {
             if let Some(enabled) = node.enabled {
                 let _ = writeln!(output, "{child_indent}enabled: {enabled}");
             }
+            output.push_str(&format!(
+                "{child_indent}palette.text: oreView.themeForeground\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.placeholderText: oreView.themeMuted\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.base: oreView.themeBackground\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.highlight: oreView.themeAccent\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}palette.highlightedText: oreView.themeBackground\\n"
+            ));
             if let Some(action) = node.action.as_deref() {
                 let _ = writeln!(
                     output,
@@ -419,6 +487,8 @@ mod tests {
     fn omarchy_plugin_embeds_the_same_component() {
         let qml = QmlRenderer::render_omarchy_bar_widget(&sample(), "io.github.example.clock");
         assert!(qml.contains("import qs.Ui"));
+        assert!(qml.contains("import qs.Commons as Commons"));
+        assert!(qml.contains("themeForeground: Commons.Color.foreground"));
         assert!(qml.contains("BarWidget {"));
         assert!(qml.contains("import \".\""));
         assert!(qml.contains("moduleName: \"io.github.example.clock\""));
@@ -450,5 +520,7 @@ foreground = "#cdd6f4"
 
         assert!(qml.contains("oreColorAccent: \"#89b4fa\""));
         assert!(qml.contains("oreColorForeground: \"#cdd6f4\""));
+        assert!(qml.contains("property color themeForeground: \"#cdd6f4\""));
+        assert!(qml.contains("property color themeBackground: \"#1e1e2e\""));
     }
 }
