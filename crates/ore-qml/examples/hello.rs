@@ -6,9 +6,10 @@ fn main() -> std::io::Result<()> {
         "dev.example.ore.hello",
         "Hello from ORE",
         Node::column([
-            Node::text("One Rust UI, multiple possible hosts"),
+            Node::text("The same Rust widget model can target QML."),
             Node::button("Continue").on_click("continue"),
-            Node::text_field().placeholder("Write something..."),
+            Node::text_field().placeholder("Write something...").on_submit("submit"),
+            Node::progress_bar(0.72),
         ])
         .spacing(16.0)
         .padding(24.0),
