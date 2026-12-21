@@ -3,7 +3,6 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::glib;
-use gtk4 as gtk;
 
 use ore_core::{Application, Node, UiEvent};
 use ore_gtk::GtkRenderer;
