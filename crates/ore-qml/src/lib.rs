@@ -157,16 +157,18 @@ fn write_host_theme_properties(
     depth: usize,
 ) {
     let indent = "    ".repeat(depth);
-    let token = |key: &str, fallback: &str| {
-        theme_color(application, key).unwrap_or(fallback)
-    };
+    let foreground = theme_color(application, "foreground").unwrap_or("#242424");
+    let background = theme_color(application, "background").unwrap_or("#f5f5f5");
+    let accent = theme_color(application, "accent").unwrap_or("#3584e4");
+    let urgent = theme_color(application, "red").unwrap_or("#c01c28");
+    let muted = theme_color(application, "muted").unwrap_or("#777777");
 
     let properties = [
-        ("themeForeground", token("foreground", "#242424")),
-        ("themeBackground", token("background", "#f5f5f5")),
-        ("themeAccent", token("accent", "#3584e4")),
-        ("themeUrgent", token("red", "#c01c28")),
-        ("themeMuted", token("muted", "#777777")),
+        ("themeForeground", foreground),
+        ("themeBackground", background),
+        ("themeAccent", accent),
+        ("themeUrgent", urgent),
+        ("themeMuted", muted),
     ];
 
     for (name, value) in properties {
