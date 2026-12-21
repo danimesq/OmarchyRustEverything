@@ -342,7 +342,7 @@ fn print_help() {
                       [--only OUTPUT]...\n\n\
          --only / --target selects one or more named outputs from ore.toml.\n\
          With no selection, every declared output is built.\n\
-         GTK outputs build ordinary Cargo binaries; QML and Omarchy outputs\n\
+         Native Rust outputs build ordinary Cargo binaries; QML and Omarchy outputs\n\
          are generated from the same app::ore_project() UI surface registry."
     );
 }
