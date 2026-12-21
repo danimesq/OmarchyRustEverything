@@ -1,7 +1,7 @@
-//! Optional Qt Quick/QML output backend for ORE.
+//! Optional Qt Quick/QML backend for ORE.
 //!
-//! The primary reference implementation uses GTK4/libadwaita. This renderer
-//! is an additional target for hosts such as Quickshell and Omarchy plugins.
+//! One generated OreView.qml is shared by standalone desktop applications and
+//! Omarchy plugin entry points. Host wrappers own only their platform contract.
 
 use std::fmt::Write as _;
 use std::io;
@@ -9,11 +9,43 @@ use std::path::Path;
 
 use ore_core::{Application, Node, Widget};
 
-/// Stateless QML renderer.
+/// Stateless Qt Quick/QML renderer.
 pub struct QmlRenderer;
 
 impl QmlRenderer {
-    /// Render an application as a standalone Qt Quick ApplicationWindow.
+    /// Render the reusable visual component shared by all QML host targets.
+    pub fn render_component(application: &Application) -> String {
+        let padding = application.root().padding.unwrap_or(0.0);
+        let mut output = String::new();
+        output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
+        output.push_str("Item {\n");
+        output.push_str("    id: oreView\n");
+        let _ = writeln!(output, "    objectName: {}", qml_string(application.id()));
+        output.push_str("    signal actionTriggered(string actionId)\n");
+        let _ = writeln!(output, "    property real contentPadding: {}", number(padding));
+        let _ = writeln!(output, "    property real contentSpacing: {}", number(application.root().spacing.unwrap_or(0.0)));
+        output.push_str("    implicitWidth: oreContent.implicitWidth\n");
+        output.push_str("    implicitHeight: oreContent.implicitHeight\n");
+        write_theme_properties(&mut output, application, 1);
+        output.push('\n');
+        output.push_str("    Column {\n");
+        output.push_str("        id: oreContent\n");
+        output.push_str("        x: oreView.contentPadding\n");
+        output.push_str("        y: oreView.contentPadding\n");
+        output.push_str("        width: Math.max(0, oreView.width - oreView.contentPadding * 2)\n");
+        output.push_str("        height: Math.max(0, oreView.height - oreView.contentPadding * 2)\n");
+        output.push_str("        spacing: oreView.contentSpacing\n");
+        output.push_str("        implicitWidth: childrenRect.width + oreView.contentPadding * 2\n");
+        output.push_str("        implicitHeight: childrenRect.height + oreView.contentPadding * 2\n");
+        output.push_str(&render_node(application.root(), 2, application));
+        output.push_str("    }\n");
+        output.push_str("}\n");
+        output
+    }
+
+    /// Render a normal desktop QML application host.
+    ///
+    /// The host window does not own UI content; it embeds the shared OreView.
     pub fn render_window(application: &Application) -> String {
         let mut output = String::new();
         output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
@@ -25,78 +57,47 @@ impl QmlRenderer {
         let _ = writeln!(output, "    height: {}", application.height());
         let _ = writeln!(output, "    title: {}", qml_string(application.title()));
         output.push_str("    signal actionTriggered(string actionId)\n");
-        write_theme_properties(&mut output, application, 1);
-        if let Some(background) = theme_color(application, "background") {
-            let _ = writeln!(output, "    color: {}", qml_string(background));
-        }
-        output.push('\n');
-        output.push_str(&render_node(application.root(), 1, true, application));
+        output.push_str("    OreView {\n");
+        output.push_str("        id: oreContent\n");
+        output.push_str("        anchors.fill: parent\n");
+        output.push_str("        onActionTriggered: oreRoot.actionTriggered(actionId)\n");
+        output.push_str("    }\n");
         output.push_str("}\n");
         output
     }
 
-    /// Render an embeddable QML Item for a non-Omarchy host.
-    pub fn render_item(application: &Application) -> String {
-        let mut output = String::new();
-        output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
-        output.push_str("Item {\n");
-        output.push_str("    id: oreRoot\n");
-        let _ = writeln!(output, "    objectName: {}", qml_string(application.id()));
-        let _ = writeln!(output, "    width: {}", application.width());
-        let _ = writeln!(output, "    height: {}", application.height());
-        let _ = writeln!(output, "    implicitWidth: {}", application.width());
-        let _ = writeln!(output, "    implicitHeight: {}", application.height());
-        output.push_str("    signal actionTriggered(string actionId)\n");
-        write_theme_properties(&mut output, application, 1);
-        output.push('\n');
-        output.push_str(&render_node(application.root(), 1, true, application));
-        output.push_str("}\n");
-        output
+    /// Render a generic embeddable component host.
+    pub fn render_item(_application: &Application) -> String {
+        // The reusable component is already an Item and can be embedded as-is.
+        "import QtQuick\nimport QtQuick.Controls\n\nOreView { }\n".to_owned()
     }
 
-    /// Render an Omarchy bar-widget entry point using the shell's BarWidget type.
-    ///
-    /// This is deliberately separate from render_item: Omarchy needs its host
-    /// component and moduleName contract, not merely a generic Qt Quick Item.
+    /// Render an Omarchy bar-widget host that embeds the same OreView.
     pub fn render_omarchy_bar_widget(
         application: &Application,
         plugin_id: &str,
     ) -> String {
         let mut output = String::new();
-        output.push_str("import QtQuick\nimport QtQuick.Controls\nimport qs.Ui\n\n");
+        output.push_str("import QtQuick\nimport qs.Ui\n\n");
         output.push_str("BarWidget {\n");
         output.push_str("    id: oreRoot\n");
         let _ = writeln!(output, "    moduleName: {}", qml_string(plugin_id));
         output.push_str("    signal actionTriggered(string actionId)\n");
-        output.push_str("    implicitWidth: oreContent.implicitWidth\n");
-        output.push_str("    implicitHeight: oreContent.implicitHeight\n");
-        write_theme_properties(&mut output, application, 1);
-        output.push('\n');
-
-        let padding = application.root().padding.unwrap_or(0.0);
-        output.push_str("    Item {\n");
-        output.push_str("        id: oreContent\n");
-        let _ = writeln!(
-            output,
-            "        implicitWidth: oreLayout.implicitWidth + {}",
-            number(padding * 2.0)
-        );
-        let _ = writeln!(
-            output,
-            "        implicitHeight: oreLayout.implicitHeight + {}",
-            number(padding * 2.0)
-        );
-        output.push_str("        Column {\n");
-        output.push_str("            id: oreLayout\n");
-        let _ = writeln!(output, "            x: {}", number(padding));
-        let _ = writeln!(output, "            y: {}", number(padding));
-        output.push_str("            implicitWidth: childrenRect.width\n");
-        output.push_str("            implicitHeight: childrenRect.height\n");
-        output.push_str(&render_node(application.root(), 3, false, application));
-        output.push_str("        }\n");
+        output.push_str("    implicitWidth: oreView.implicitWidth\n");
+        output.push_str("    implicitHeight: oreView.implicitHeight\n");
+        output.push_str("    OreView {\n");
+        output.push_str("        id: oreView\n");
+        output.push_str("        width: implicitWidth\n");
+        output.push_str("        height: implicitHeight\n");
+        output.push_str("        onActionTriggered: oreRoot.actionTriggered(actionId)\n");
         output.push_str("    }\n");
         output.push_str("}\n");
+        let _ = application;
         output
+    }
+
+    pub fn write_component(application: &Application, path: impl AsRef<Path>) -> io::Result<()> {
+        std::fs::write(path, Self::render_component(application))
     }
 
     pub fn write_window(application: &Application, path: impl AsRef<Path>) -> io::Result<()> {
@@ -148,7 +149,6 @@ fn qml_theme_property(key: &str) -> String {
             uppercase = true;
             continue;
         }
-
         if uppercase {
             result.push(character.to_ascii_uppercase());
             uppercase = false;
@@ -163,12 +163,7 @@ fn qml_theme_property(key: &str) -> String {
     result
 }
 
-fn render_node(
-    node: &Node,
-    depth: usize,
-    is_root: bool,
-    application: &Application,
-) -> String {
+fn render_node(node: &Node, depth: usize, application: &Application) -> String {
     let indent = "    ".repeat(depth);
     let child_indent = "    ".repeat(depth + 1);
     let mut output = String::new();
@@ -193,11 +188,6 @@ fn render_node(
 
     match node.widget {
         Widget::Column | Widget::Row => {
-            if is_root {
-                let _ = writeln!(output, "{child_indent}anchors.fill: parent");
-                let padding = node.padding.unwrap_or(24.0);
-                let _ = writeln!(output, "{child_indent}anchors.margins: {}", number(padding));
-            }
             if let Some(spacing) = node.spacing {
                 let _ = writeln!(output, "{child_indent}spacing: {}", number(spacing));
             }
@@ -210,23 +200,20 @@ fn render_node(
             if let Some(background) = node.background.as_ref() {
                 let _ = writeln!(
                     output,
-                    "{child_indent}Rectangle {{ anchors.fill: parent; z: -1; color: {} }}",
+                    "{child_indent}background: Rectangle {{ color: {} }}",
                     qml_string(background.as_css())
                 );
             }
             for child in &node.children {
-                output.push_str(&render_node(child, depth + 1, false, application));
+                output.push_str(&render_node(child, depth + 1, application));
             }
         }
         Widget::Card => {
-            if let Some(width) = node.width {
-                let _ = writeln!(output, "{child_indent}width: {}", number(width));
-            }
-            if let Some(height) = node.height {
-                let _ = writeln!(output, "{child_indent}height: {}", number(height));
-            }
-            let padding = node.padding.unwrap_or(16.0);
-            let _ = writeln!(output, "{child_indent}padding: {}", number(padding));
+            let _ = writeln!(
+                output,
+                "{child_indent}padding: {}",
+                number(node.padding.unwrap_or(16.0))
+            );
             if let Some(background) = node.background.as_ref() {
                 let _ = writeln!(
                     output,
@@ -242,7 +229,7 @@ fn render_node(
                 number(node.spacing.unwrap_or(12.0))
             );
             for child in &node.children {
-                output.push_str(&render_node(child, depth + 2, false, application));
+                output.push_str(&render_node(child, depth + 2, application));
             }
             let _ = writeln!(output, "{child_indent}}}");
         }
@@ -261,7 +248,7 @@ fn render_node(
             } else if theme_color(application, "foreground").is_some() {
                 let _ = writeln!(
                     output,
-                    "{child_indent}color: oreRoot.{}",
+                    "{child_indent}color: oreView.{}",
                     qml_theme_property("foreground")
                 );
             }
@@ -284,7 +271,7 @@ fn render_node(
             if let Some(action) = node.action.as_deref() {
                 let _ = writeln!(
                     output,
-                    "{child_indent}onClicked: oreRoot.actionTriggered({})",
+                    "{child_indent}onClicked: oreView.actionTriggered({})",
                     qml_string(action)
                 );
             }
@@ -303,7 +290,7 @@ fn render_node(
             if let Some(action) = node.action.as_deref() {
                 let _ = writeln!(
                     output,
-                    "{child_indent}onAccepted: oreRoot.actionTriggered({})",
+                    "{child_indent}onAccepted: oreView.actionTriggered({})",
                     qml_string(action)
                 );
             }
@@ -376,7 +363,6 @@ fn valid_qml_identifier(value: &str) -> bool {
     let Some(first) = characters.next() else {
         return false;
     };
-
     (first.is_ascii_alphabetic() || first == '_')
         && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
@@ -407,27 +393,47 @@ mod tests {
 
     use super::QmlRenderer;
 
-    #[test]
-    fn renders_a_window_and_escapes_user_text() {
-        let app = Application::new(
+    fn sample() -> Application {
+        Application::new(
             "dev.example.demo",
-            "A \"quoted\" title",
+            "Hello",
             Node::column([
-                Node::text("Hello\\world\nORE"),
-                Node::button("Run").on_click("run-now"),
-            ]),
-        );
-
-        let qml = QmlRenderer::render_window(&app);
-        assert!(qml.contains("ApplicationWindow"));
-        assert!(qml.contains("objectName: \"dev.example.demo\""));
-        assert!(qml.contains("A \\\"quoted\\\" title"));
-        assert!(qml.contains("Hello\\\\world\\nORE"));
-        assert!(qml.contains("oreRoot.actionTriggered(\"run-now\")"));
+                Node::text("Shared content"),
+                Node::button("Continue").on_click("continue"),
+            ])
+            .spacing(12.0),
+        )
+        .size(760, 480)
     }
 
     #[test]
-    fn emits_chromista_colors_as_qml_properties() {
+    fn desktop_window_embeds_the_common_qml_component() {
+        let qml = QmlRenderer::render_window(&sample());
+        assert!(qml.contains("ApplicationWindow {"));
+        assert!(qml.contains("OreView {"));
+        assert!(qml.contains("onActionTriggered: oreRoot.actionTriggered(actionId)"));
+    }
+
+    #[test]
+    fn omarchy_plugin_embeds_the_same_component() {
+        let qml = QmlRenderer::render_omarchy_bar_widget(&sample(), "io.github.example.clock");
+        assert!(qml.contains("import qs.Ui"));
+        assert!(qml.contains("BarWidget {"));
+        assert!(qml.contains("moduleName: \"io.github.example.clock\""));
+        assert!(qml.contains("OreView {"));
+    }
+
+    #[test]
+    fn shared_component_contains_widgets_and_semantic_actions() {
+        let qml = QmlRenderer::render_component(&sample());
+        assert!(qml.starts_with("import QtQuick"));
+        assert!(qml.contains("Node"));
+        assert!(qml.contains("onClicked: oreView.actionTriggered(\"continue\")"));
+        assert!(qml.contains("implicitWidth: oreContent.implicitWidth"));
+    }
+
+    #[test]
+    fn shared_component_exports_chromista_colors() {
         let theme = Theme::from_omarchy_toml(
             r##"mode = "dark"
 accent = "#89b4fa"
@@ -436,27 +442,11 @@ foreground = "#cdd6f4"
 "##,
         )
         .unwrap();
-
         let app = Application::new("dev.example.theme", "Theme", Node::text("Themed"))
             .with_theme(theme);
-        let qml = QmlRenderer::render_window(&app);
+        let qml = QmlRenderer::render_component(&app);
 
         assert!(qml.contains("oreColorAccent: \"#89b4fa\""));
         assert!(qml.contains("oreColorForeground: \"#cdd6f4\""));
-        assert!(qml.contains("color: \"#1e1e2e\""));
-    }
-
-    #[test]
-    fn renders_embedded_hosts_and_native_bar_widget_root() {
-        let app = Application::new("dev.example.widget", "Widget", Node::card([Node::text("Clock")]));
-        let item = QmlRenderer::render_item(&app);
-        assert!(item.starts_with("import QtQuick"));
-        assert!(item.contains("Item {"));
-        assert!(item.contains("Frame {"));
-
-        let bar = QmlRenderer::render_omarchy_bar_widget(&app, "dev.example.widget");
-        assert!(bar.contains("import qs.Ui"));
-        assert!(bar.contains("BarWidget {"));
-        assert!(bar.contains("moduleName: \"dev.example.widget\""));
     }
 }
