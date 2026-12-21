@@ -178,6 +178,12 @@ fn write_host_theme_properties(
             qml_string(value)
         );
     }
+    let _ = writeln!(
+        output,
+        "{indent}property string themeFontFamily: {}",
+        qml_string("Sans Serif")
+    );
+    let _ = writeln!(output, "{indent}property real themeFontSize: 14");
 }
 
 fn theme_color<'a>(application: &'a Application, key: &str) -> Option<&'a str> {
@@ -372,6 +378,14 @@ fn render_node(
                     "{child_indent}color: oreView.themeForeground\\n"
                 ));
             }
+            let _ = writeln!(
+                output,
+                "{child_indent}font.family: oreView.themeFontFamily"
+            );
+            let _ = writeln!(
+                output,
+                "{child_indent}font.pixelSize: oreView.themeFontSize"
+            );
             if node.wrap.unwrap_or(true) {
                 let _ = writeln!(output, "{child_indent}wrapMode: Text.WordWrap");
             }
@@ -399,6 +413,12 @@ fn render_node(
             ));
             output.push_str(&format!(
                 "{child_indent}palette.highlightedText: oreView.themeBackground\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}font.family: oreView.themeFontFamily\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}font.pixelSize: oreView.themeFontSize\\n"
             ));
             if let Some(action) = node.action.as_deref() {
                 let _ = writeln!(
@@ -433,6 +453,12 @@ fn render_node(
             ));
             output.push_str(&format!(
                 "{child_indent}palette.highlightedText: oreView.themeBackground\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}font.family: oreView.themeFontFamily\\n"
+            ));
+            output.push_str(&format!(
+                "{child_indent}font.pixelSize: oreView.themeFontSize\\n"
             ));
             if let Some(action) = node.action.as_deref() {
                 let _ = writeln!(
@@ -567,7 +593,9 @@ mod tests {
         let qml = QmlRenderer::render_omarchy_bar_widget(&sample(), "io.github.example.clock");
         assert!(qml.contains("import qs.Ui"));
         assert!(qml.contains("import qs.Commons as Commons"));
-        assert!(qml.contains("themeForeground: Commons.Color.foreground"));
+        assert!(qml.contains("themeForeground: oreRoot.bar ? oreRoot.bar.barForeground : Commons.Color.foreground"));
+        assert!(qml.contains("themeFontFamily: Commons.Style.font.family"));
+        assert!(qml.contains("themeFontSize: Commons.Style.font.body"));
         assert!(qml.contains("BarWidget {"));
         assert!(qml.contains("import \".\""));
         assert!(qml.contains("moduleName: \"io.github.example.clock\""));
