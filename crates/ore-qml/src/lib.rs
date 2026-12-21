@@ -410,6 +410,7 @@ mod tests {
     fn desktop_window_embeds_the_common_qml_component() {
         let qml = QmlRenderer::render_window(&sample());
         assert!(qml.contains("ApplicationWindow {"));
+        assert!(qml.contains("import \".\""));
         assert!(qml.contains("OreView {"));
         assert!(qml.contains("onActionTriggered: oreRoot.actionTriggered(actionId)"));
     }
@@ -419,6 +420,7 @@ mod tests {
         let qml = QmlRenderer::render_omarchy_bar_widget(&sample(), "io.github.example.clock");
         assert!(qml.contains("import qs.Ui"));
         assert!(qml.contains("BarWidget {"));
+        assert!(qml.contains("import \".\""));
         assert!(qml.contains("moduleName: \"io.github.example.clock\""));
         assert!(qml.contains("OreView {"));
     }
