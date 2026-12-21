@@ -30,7 +30,8 @@ fn main() {
                 Node::text("A Rust GUI, rendered natively with GTK4 and libadwaita")
                     .css_class("title-1"),
                 Node::text(
-                    "ORE follows the active Omarchy palette through Chromista.                      Switch your system theme while this window is open.",
+                    "ORE follows the active Omarchy palette through Chromista. \
+                     Switch your system theme while this window is open.",
                 )
                 .css_class("dim-label"),
                 Node::separator(),
@@ -48,8 +49,7 @@ fn main() {
                 Node::progress_bar(0.72),
             ])
             .spacing(16.0)
-            .padding(28.0)
-            .background(chromista::Color::parse("#1e1e2e").unwrap()),
+            .padding(28.0),
         )
         .size(620, 520);
 
