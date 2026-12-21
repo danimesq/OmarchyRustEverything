@@ -26,7 +26,7 @@ impl QmlRenderer {
             let _ = writeln!(output, "    color: {}", qml_string(background));
         }
         output.push('\n');
-        output.push_str(&render_node(application.root(), 1, true));
+        output.push_str(&render_node(application.root(), 1, true, application));
         output.push_str("}\n");
         output
     }
@@ -40,37 +40,25 @@ impl QmlRenderer {
         output.push_str("import QtQuick\nimport QtQuick.Controls\n\n");
         output.push_str("Item {\n");
         output.push_str("    id: oreRoot\n");
-        let _ = writeln!(
-            output,
-            "    implicitWidth: {}",
-            application.width()
-        );
-        let _ = writeln!(
-            output,
-            "    implicitHeight: {}",
-            application.height()
-        );
+        let _ = writeln!(output, "    width: {}", application.width());
+        let _ = writeln!(output, "    height: {}", application.height());
+        let _ = writeln!(output, "    implicitWidth: {}", application.width());
+        let _ = writeln!(output, "    implicitHeight: {}", application.height());
         output.push_str("    signal actionTriggered(string actionId)\n");
         write_theme_properties(&mut output, application, 1);
         output.push('\n');
-        output.push_str(&render_node(application.root(), 1, true));
+        output.push_str(&render_node(application.root(), 1, true, application));
         output.push_str("}\n");
         output
     }
 
     /// Write a standalone QML window to disk.
-    pub fn write_window(
-        application: &Application,
-        path: impl AsRef<Path>,
-    ) -> io::Result<()> {
+    pub fn write_window(application: &Application, path: impl AsRef<Path>) -> io::Result<()> {
         std::fs::write(path, Self::render_window(application))
     }
 
     /// Write an embeddable QML Item to disk.
-    pub fn write_item(
-        application: &Application,
-        path: impl AsRef<Path>,
-    ) -> io::Result<()> {
+    pub fn write_item(application: &Application, path: impl AsRef<Path>) -> io::Result<()> {
         std::fs::write(path, Self::render_item(application))
     }
 }
@@ -122,7 +110,12 @@ fn qml_theme_property(key: &str) -> String {
     result
 }
 
-fn render_node(node: &Node, depth: usize, is_root: bool) -> String {
+fn render_node(
+    node: &Node,
+    depth: usize,
+    is_root: bool,
+    application: &Application,
+) -> String {
     let indent = "    ".repeat(depth);
     let child_indent = "    ".repeat(depth + 1);
     let mut output = String::new();
@@ -157,15 +150,8 @@ fn render_node(node: &Node, depth: usize, is_root: bool) -> String {
             if let Some(height) = node.height {
                 let _ = writeln!(output, "{child_indent}height: {}", number(height));
             }
-            if let Some(background) = node.background.as_ref() {
-                let _ = writeln!(
-                    output,
-                    "{child_indent}Rectangle {{ anchors.fill: parent; z: -1; color: {} }}",
-                    qml_string(background.as_css())
-                );
-            }
             for child in &node.children {
-                output.push_str(&render_node(child, depth + 1, false));
+                output.push_str(&render_node(child, depth + 1, false, application));
             }
         }
         Widget::Text => {
@@ -174,17 +160,21 @@ fn render_node(node: &Node, depth: usize, is_root: bool) -> String {
                 "{child_indent}text: {}",
                 qml_string(node.text.as_deref().unwrap_or_default())
             );
-            if let Some(foreground) = node
-                .foreground
-                .as_ref()
-                .map(|color| color.as_css())
-                .or_else(|| theme_color_from_node_context_placeholder())
-            {
-                let _ = writeln!(output, "{child_indent}color: {}", qml_string(foreground));
+            if let Some(foreground) = node.foreground.as_ref() {
+                let _ = writeln!(
+                    output,
+                    "{child_indent}color: {}",
+                    qml_string(foreground.as_css())
+                );
+            } else if theme_color(application, "foreground").is_some() {
+                output.push_str(&format!(
+                    "{child_indent}color: oreRoot.{}\n",
+                    qml_theme_property("foreground")
+                ));
             }
             if let Some(width) = node.width {
                 let _ = writeln!(output, "{child_indent}width: {}", number(width));
-                output.push_str(&format!("{child_indent}wrapMode: Text.WordWrap\n"));
+                let _ = writeln!(output, "{child_indent}wrapMode: Text.WordWrap");
             }
         }
         Widget::Button => {
@@ -239,13 +229,6 @@ fn render_node(node: &Node, depth: usize, is_root: bool) -> String {
 
     let _ = writeln!(output, "{indent}}}");
     output
-}
-
-// Text color is attached to the application theme in a later renderer pass.
-// Keeping this helper explicit prevents accidental QML references to missing
-// theme properties while the initial node API remains usable without themes.
-fn theme_color_from_node_context_placeholder() -> Option<&'static str> {
-    None
 }
 
 fn number(value: f32) -> String {
@@ -326,6 +309,7 @@ foreground = "#cdd6f4"
         let qml = QmlRenderer::render_window(&app);
 
         assert!(qml.contains("oreColorAccent: \"#89b4fa\""));
+        assert!(qml.contains("oreColorForeground: \"#cdd6f4\""));
         assert!(qml.contains("color: \"#1e1e2e\""));
     }
 
