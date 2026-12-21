@@ -380,7 +380,7 @@ package = "shared-ui-demo"
 [[outputs]]
 name = "desktop-native"
 surface = "desktop"
-kind = "gtk-app"
+kind = "rust-app"
 binary = "desktop"
 
 [[outputs]]
