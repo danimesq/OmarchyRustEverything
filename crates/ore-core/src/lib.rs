@@ -3,6 +3,8 @@
 //! This crate describes UI structure and semantic actions. It deliberately
 //! avoids depending on GTK, libadwaita, Qt, or any window-system API.
 
+use std::collections::BTreeMap;
+
 use chromista::{Color, Theme};
 
 /// A declarative application description shared by ORE presentation backends.
@@ -48,6 +50,113 @@ impl Application {
     pub fn height(&self) -> u32 { self.height }
     pub fn root(&self) -> &Node { &self.root }
     pub fn theme(&self) -> Option<&Theme> { self.theme.as_ref() }
+}
+
+/// A named collection of UI surfaces compiled from one Rust codebase.
+///
+/// A surface is a reusable application/component root. The same surface can
+/// feed a native GTK binary, a standalone QML application, or one or more
+/// Omarchy plugin packages. Different surfaces can share ordinary Rust
+/// component functions and cloned widget subtrees.
+#[derive(Clone, Debug)]
+pub struct UiProject {
+    id: String,
+    name: String,
+    surfaces: BTreeMap<String, Application>,
+}
+
+impl UiProject {
+    /// Create a project that can expose several independently built surfaces.
+    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            surfaces: BTreeMap::new(),
+        }
+    }
+
+    /// Add a named surface. Names are stable build-manifest identifiers.
+    pub fn add_surface(
+        &mut self,
+        name: impl Into<String>,
+        application: Application,
+    ) -> Result<(), ProjectError> {
+        let name = name.into();
+        if !valid_surface_name(&name) {
+            return Err(ProjectError::InvalidSurfaceName(name));
+        }
+        if self.surfaces.contains_key(&name) {
+            return Err(ProjectError::DuplicateSurface(name));
+        }
+        self.surfaces.insert(name, application);
+        Ok(())
+    }
+
+    /// Builder form of add_surface.
+    pub fn surface(
+        mut self,
+        name: impl Into<String>,
+        application: Application,
+    ) -> Result<Self, ProjectError> {
+        self.add_surface(name, application)?;
+        Ok(self)
+    }
+
+    /// Project identifier, commonly a reverse-DNS application ID.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Human-readable project name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Find a surface by its manifest-facing name.
+    pub fn get(&self, name: &str) -> Option<&Application> {
+        self.surfaces.get(name)
+    }
+
+    /// Iterate surfaces in deterministic name order.
+    pub fn surfaces(&self) -> impl Iterator<Item = (&str, &Application)> {
+        self.surfaces
+            .iter()
+            .map(|(name, application)| (name.as_str(), application))
+    }
+}
+
+/// Errors raised while constructing a multi-surface UI project.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ProjectError {
+    InvalidSurfaceName(String),
+    DuplicateSurface(String),
+}
+
+impl std::fmt::Display for ProjectError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidSurfaceName(name) => write!(
+                formatter,
+                "invalid surface name {name:?}; use lowercase ASCII, digits, '-' or '_'"
+            ),
+            Self::DuplicateSurface(name) => {
+                write!(formatter, "surface {name:?} is already registered")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ProjectError {}
+
+fn valid_surface_name(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
+        && value
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
 /// Widget primitives supported by the initial ORE backends.
@@ -280,7 +389,53 @@ fn valid_css_class(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Application, Node, UiEvent, Widget};
+    use super::{Application, Node, ProjectError, UiEvent, UiProject, Widget};
+
+    #[test]
+    fn one_project_can_register_several_buildable_surfaces() {
+        let shared_header = Node::text("Shared header").css_class("hero-title");
+        let mut project = UiProject::new("dev.example.multi", "Multi-target app");
+        project
+            .add_surface(
+                "desktop",
+                Application::new(
+                    "dev.example.multi",
+                    "Desktop",
+                    Node::column([shared_header.clone(), Node::text("Full app")]),
+                ),
+            )
+            .unwrap();
+        project
+            .add_surface(
+                "clock",
+                Application::new(
+                    "dev.example.multi.clock",
+                    "Clock plugin",
+                    Node::row([shared_header, Node::text("12:34")]),
+                ),
+            )
+            .unwrap();
+
+        assert!(project.get("desktop").is_some());
+        assert!(project.get("clock").is_some());
+        assert_eq!(project.surfaces().count(), 2);
+    }
+
+    #[test]
+    fn project_rejects_invalid_and_duplicate_surface_names() {
+        let app = Application::new("dev.example.app", "App", Node::text("Hello"));
+        let mut project = UiProject::new("dev.example.app", "App");
+        project.add_surface("desktop", app.clone()).unwrap();
+
+        assert_eq!(
+            project.add_surface("Desktop", app.clone()),
+            Err(ProjectError::InvalidSurfaceName("Desktop".into()))
+        );
+        assert_eq!(
+            project.add_surface("desktop", app),
+            Err(ProjectError::DuplicateSurface("desktop".into()))
+        );
+    }
 
     #[test]
     fn builds_a_composable_widget_tree() {
