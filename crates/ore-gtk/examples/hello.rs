@@ -5,7 +5,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use ore_core::{Application, Node, UiEvent};
-use ore_gtk::GtkRenderer;
+use ore_gtk::{GtkRenderer, RenderedWindow};
 
 fn main() {
     let app = adw::Application::builder()
@@ -13,7 +13,7 @@ fn main() {
         .build();
 
     // Keep the rendered window and its live theme watcher alive.
-    let rendered = Rc::new(RefCell::new(None));
+    let rendered: Rc<RefCell<Option<RenderedWindow>>> = Rc::new(RefCell::new(None));
     let rendered_for_activate = Rc::clone(&rendered);
 
     app.connect_activate(move |app| {
