@@ -187,6 +187,7 @@ fn validate_metadata(metadata: &PluginMetadata) -> Result<(), ExportError> {
         && !id.contains("..")
         && !id.contains('/')
         && id.split('.').count() >= 2
+        && id.split('.').all(|segment| !segment.is_empty())
         && id
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b".-_".contains(&byte))
@@ -236,19 +237,33 @@ impl From<io::Error> for ExportError {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use ore_core::{Application, Node};
     use serde_json::Value;
 
-    use super::{BarSection, BarWidgetOptions, PluginMetadata, bar_widget_manifest};
+    use super::{
+        BarSection, BarWidgetOptions, ExportError, PluginMetadata, bar_widget_manifest,
+        export_plugin,
+    };
+
+    fn unique_temp_dir() -> std::path::PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("ore-omarchy-test-{nonce}"))
+    }
 
     #[test]
-    fn bar_widget_manifest_is_valid_json_and_uses_the_omarchy_v1_contract() {
+    fn manifest_is_valid_json_and_uses_the_omarchy_v1_contract() {
         let metadata = PluginMetadata::new("io.github.perla.clock", "Perla Clock", "0.1.0")
             .author("Perla")
             .description("A clock built with ORE")
             .license("MIT");
         let options = BarWidgetOptions::new("Perla Clock", "Time")
-            .default_section(BarSection::CenterEnd)
-            .allow_multiple(false);
+            .default_section(BarSection::CenterEnd);
         let manifest: Value =
             serde_json::from_str(&bar_widget_manifest(&metadata, &options)).unwrap();
 
@@ -257,17 +272,45 @@ mod tests {
         assert_eq!(manifest["entryPoints"]["barWidget"], "BarWidget.qml");
         assert_eq!(manifest["author"], "Perla");
         assert_eq!(manifest["description"], "A clock built with ORE");
+        assert_eq!(manifest["license"], "MIT");
         assert_eq!(manifest["barWidget"]["displayName"], "Perla Clock");
         assert_eq!(manifest["barWidget"]["defaultSection"], "centerEnd");
     }
 
     #[test]
-    fn a_namespaced_non_reserved_id_is_required() {
+    fn exporter_writes_a_shell_barwidget_and_manifest() {
+        let destination = unique_temp_dir();
+        let app = Application::new(
+            "io.github.perla.status",
+            "Status",
+            Node::text("Ready"),
+        );
+        let metadata = PluginMetadata::new("io.github.perla.status", "Status", "0.1.0");
+        let options = BarWidgetOptions::new("Status", "Utilities");
+
+        export_plugin(&app, &metadata, &options, &destination).unwrap();
+
+        let qml = fs::read_to_string(destination.join("BarWidget.qml")).unwrap();
+        let manifest =
+            fs::read_to_string(destination.join("manifest.json")).unwrap();
+        let parsed: Value = serde_json::from_str(&manifest).unwrap();
+
+        assert!(qml.contains("import qs.Ui"));
+        assert!(qml.contains("BarWidget {"));
+        assert_eq!(parsed["entryPoints"]["barWidget"], "BarWidget.qml");
+
+        fs::remove_dir_all(destination).unwrap();
+    }
+
+    #[test]
+    fn reserved_omarchy_ids_are_rejected_before_writing() {
+        let destination = unique_temp_dir();
+        let app = Application::new("omarchy.clock", "Clock", Node::text("12:00"));
         let metadata = PluginMetadata::new("omarchy.clock", "Clock", "0.1.0");
         let options = BarWidgetOptions::new("Clock", "Time");
-        let manifest = bar_widget_manifest(&metadata, &options);
-        // The validation is exercised through the public exporter. The
-        // manifest builder remains a pure formatting utility.
-        assert!(manifest.contains("\"schemaVersion\": 1"));
+
+        let result = export_plugin(&app, &metadata, &options, &destination);
+        assert!(matches!(result, Err(ExportError::InvalidMetadata(_))));
+        assert!(!destination.exists());
     }
 }
